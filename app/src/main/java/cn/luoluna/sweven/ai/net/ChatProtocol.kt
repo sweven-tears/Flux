@@ -729,16 +729,6 @@ fun extractUsage(response: JsonObject): Pair<Long?, Long?>? {
 
 // ==================== 多协议适配（OpenAI / Gemini / Anthropic） ====================
 
-/** 厂商接口协议（ProviderEntity.protocol 的取值） */
-object ProviderProtocol {
-    /** OpenAI 兼容：/chat/completions，Bearer 鉴权 */
-    const val OPENAI = "openai"
-    /** Gemini 原生：generateContent / streamGenerateContent，x-goog-api-key 鉴权 */
-    const val GEMINI = "gemini"
-    /** Anthropic 原生：/messages，x-api-key + anthropic-version 鉴权 */
-    const val ANTHROPIC = "anthropic"
-}
-
 /** Anthropic 协议的版本头 */
 const val ANTHROPIC_VERSION = "2023-06-01"
 

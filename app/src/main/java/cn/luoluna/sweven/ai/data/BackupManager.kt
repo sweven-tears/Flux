@@ -170,6 +170,7 @@ class BackupManager internal constructor(
             put("logRequestsEnabled", s.logRequestsEnabled.value.toString())
             put("networkLogEnabled", s.networkLogEnabled.value.toString())
             put("networkLogKeep", s.networkLogKeep.value.toString())
+            put("userAgent", s.userAgent.value)
             put("imageOpenExternal", s.imageOpenExternal.value.toString())
             put("videoOpenExternal", s.videoOpenExternal.value.toString())
             put("defaultToolIds", s.defaultToolIds.value.orEmpty())
@@ -199,6 +200,8 @@ class BackupManager internal constructor(
         map["logRequestsEnabled"]?.toBooleanStrictOrNull()?.let { s.setLogRequestsEnabled(it) }
         map["networkLogEnabled"]?.toBooleanStrictOrNull()?.let { s.setNetworkLogEnabled(it) }
         map["networkLogKeep"]?.toIntOrNull()?.let { s.setNetworkLogKeep(it) }
+        map["userAgent"]?.takeIf { cn.luoluna.sweven.ai.net.NetworkUserAgent.isValid(it) }
+            ?.let { s.setUserAgent(it) }
         map["imageOpenExternal"]?.toBooleanStrictOrNull()?.let { s.setImageOpenExternal(it) }
         map["videoOpenExternal"]?.toBooleanStrictOrNull()?.let { s.setVideoOpenExternal(it) }
         if (map.containsKey("defaultToolIds")) s.setDefaultToolIds(map["defaultToolIds"])

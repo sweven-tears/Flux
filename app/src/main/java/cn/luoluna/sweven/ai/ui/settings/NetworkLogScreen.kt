@@ -69,7 +69,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 全局网络日志页：App 发出的每条出站 HTTP 请求（开关在设置页打开后开始记录）。
+ * 全局网络日志页：App 发出的每条出站 HTTP 请求（开关在「设置 → 网络设置」打开后开始记录）。
  * 列表按时间倒序；点条目进请求详情页，请求/响应体 JSON 提供树形可视化。
  */
 class NetworkLogViewModel(app: Application) : AndroidViewModel(app) {
@@ -122,7 +122,7 @@ fun NetworkLogScreen(
             ) {
                 Text("还没有网络请求记录", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "在设置页打开「记录全局网络日志」后，App 发出的每条请求\n（聊天 / 模型列表 / 生图 / 视频任务等）都会记录在这里",
+                    "在「设置 → 网络设置」打开「记录全局网络日志」后，App 发出的每条请求\n（聊天 / 模型列表 / 生图 / 视频任务等）都会记录在这里",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),

@@ -174,7 +174,7 @@ fun ChatScreen(
     val pendingApproval by cn.luoluna.sweven.ai.tools.ToolApproval.pending.collectAsStateWithLifecycle()
     val visibleApproval = pendingApproval?.takeIf { isChatRouteActive && it.ownerId == vm.toolApprovalOwner.id }
     val showTools = currentPicker?.let {
-        it.model.capabilityTools && it.provider.protocol == cn.luoluna.sweven.ai.net.ProviderProtocol.OPENAI
+        it.model.capabilityTools && cn.luoluna.sweven.ai.net.ProviderProtocol.isOpenAiCompatible(it.provider.protocol)
     } == true
 
     var pickerOpen by remember { mutableStateOf(false) }

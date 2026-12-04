@@ -867,7 +867,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         body = applyThinkingDepth(body, conversation?.thinkingDepth, model.name)
         body = mergeCustomBody(body, model.customBody)
         // 本地工具：仅 OpenAI 兼容协议注入（Gemini/Anthropic 原生 function calling 形态不同，本期不注入）
-        if (tools.isNotEmpty() && provider.protocol == ProviderProtocol.OPENAI) {
+        if (tools.isNotEmpty() && ProviderProtocol.isOpenAiCompatible(provider.protocol)) {
             body = applyLocalTools(body, tools)
         }
         // Gemini 内置工具：兼容层预设（presetId）或原生协议厂商均注入，原生协议的格式转换由 ProviderClient 边界完成

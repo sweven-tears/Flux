@@ -527,7 +527,7 @@ class LanServer(
             var streamError: String? = null
             try {
                 respondBytesWriter(contentType = ContentType("text", "event-stream")) {
-                    if (protocol == ProviderProtocol.OPENAI) {
+                    if (ProviderProtocol.isOpenAiCompatible(protocol)) {
                         // OpenAI 兼容上游：原始帧透传，保留 usage/finish_reason 等字段
                         client.ssePayloads(upstream).collect { payloadLine ->
                             if (ttft == null) ttft = System.currentTimeMillis() - startedAt
@@ -575,7 +575,7 @@ class LanServer(
         } else {
             val respBody = client.readBody(upstream)
             upstream.close()
-            if (protocol == ProviderProtocol.OPENAI) {
+            if (ProviderProtocol.isOpenAiCompatible(protocol)) {
                 val usage = runCatching {
                     extractUsage(ChatJson.json.parseToJsonElement(respBody).jsonObject)
                 }.getOrNull()
@@ -947,7 +947,7 @@ class LanServer(
                 // 请求取消时随之取消
                 val producer = CoroutineScope(coroutineContext).launch(Dispatchers.IO) {
                     try {
-                        if (candidate.provider.protocol == ProviderProtocol.OPENAI) {
+                        if (ProviderProtocol.isOpenAiCompatible(candidate.provider.protocol)) {
                             client.ssePayloads(upstream).collect { payloads.send(it) }
                         } else {
                             // 原生协议：解析归一化后回译为 OpenAI chunk 帧

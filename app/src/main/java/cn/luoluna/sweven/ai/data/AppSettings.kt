@@ -1,6 +1,7 @@
 package cn.luoluna.sweven.ai.data
 
 import android.content.Context
+import cn.luoluna.sweven.ai.net.NetworkUserAgent
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -75,6 +76,24 @@ class AppSettings(context: Context) {
     /** 是否记录局域网请求日志（失败排查与用量统计的数据源） */
     private val _logRequestsEnabled = MutableStateFlow(prefs.getBoolean(KEY_LOG_REQUESTS, true))
     val logRequestsEnabled: StateFlow<Boolean> = _logRequestsEnabled
+
+    /** 留空时按当前安装版本生成，不持久化默认值，应用升级后自动跟随版本。 */
+    val defaultUserAgent: String = NetworkUserAgent.defaultValue(
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    )
+    private val _userAgent = MutableStateFlow(
+        prefs.getString(KEY_USER_AGENT, "").orEmpty()
+            .takeIf { NetworkUserAgent.isValid(it) }?.trim().orEmpty()
+    )
+    val userAgent: StateFlow<String> = _userAgent
+
+    fun setUserAgent(value: String) {
+        val normalized = NetworkUserAgent.normalize(value)
+        prefs.edit().apply {
+            if (normalized.isEmpty()) remove(KEY_USER_AGENT) else putString(KEY_USER_AGENT, normalized)
+        }.apply()
+        _userAgent.value = normalized
+    }
 
     /** 全局网络日志：记录 App 发出的每条出站 HTTP 请求（设置页查看） */
     private val _networkLogEnabled = MutableStateFlow(prefs.getBoolean(KEY_NETWORK_LOG, false))
@@ -407,6 +426,7 @@ class AppSettings(context: Context) {
         private const val KEY_SMART_COOLDOWN_THRESHOLD = "smart_cooldown_threshold"
         private const val KEY_SMART_COOLDOWN_SECONDS = "smart_cooldown_seconds"
         private const val KEY_LOG_REQUESTS = "log_requests_enabled"
+        private const val KEY_USER_AGENT = "user_agent"
         private const val KEY_NETWORK_LOG = "network_log_enabled"
         private const val KEY_NETWORK_LOG_KEEP = "network_log_keep"
         private const val KEY_IMAGE_OPEN_EXTERNAL = "image_open_external"

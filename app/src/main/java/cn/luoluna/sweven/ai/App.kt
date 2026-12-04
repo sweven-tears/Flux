@@ -5,6 +5,7 @@ import cn.luoluna.sweven.ai.data.AppSettings
 import cn.luoluna.sweven.ai.data.db.AppDatabase
 import cn.luoluna.sweven.ai.data.repo.ModelRouter
 import cn.luoluna.sweven.ai.net.NetworkLog
+import cn.luoluna.sweven.ai.net.NetworkUserAgent
 import cn.luoluna.sweven.ai.net.ProviderClient
 import cn.luoluna.sweven.ai.server.DeviceAuthManager
 import cn.luoluna.sweven.ai.server.Notifications
@@ -26,6 +27,9 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        NetworkUserAgent.configure {
+            NetworkUserAgent.resolve(settings.userAgent.value, settings.defaultUserAgent)
+        }
         Notifications.ensureChannels(this)
         // 全局网络日志（出站请求打点；开关在设置页，关闭时零开销）
         NetworkLog.init(this)

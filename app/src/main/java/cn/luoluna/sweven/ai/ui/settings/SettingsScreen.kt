@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +57,7 @@ private val backupTimeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefau
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenCreations: () -> Unit,
-    onOpenNetworkLog: () -> Unit = {},
+    onOpenNetworkSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val settings = remember { (context.applicationContext as App).settings }
@@ -71,9 +70,6 @@ fun SettingsScreen(
             ""
         }
     }
-    val logRequestsEnabled by settings.logRequestsEnabled.collectAsStateWithLifecycle()
-    val networkLogEnabled by settings.networkLogEnabled.collectAsStateWithLifecycle()
-    val networkLogKeep by settings.networkLogKeep.collectAsStateWithLifecycle()
     val imageOpenExternal by settings.imageOpenExternal.collectAsStateWithLifecycle()
     val videoOpenExternal by settings.videoOpenExternal.collectAsStateWithLifecycle()
     val toolMaxRounds by settings.toolMaxRounds.collectAsStateWithLifecycle()
@@ -84,8 +80,6 @@ fun SettingsScreen(
     var showIncludeKeysWarning by remember { mutableStateOf(false) }
     // 导入：选文件解析校验后暂存文本，确认弹窗展示摘要再落库
     var pendingImportText by remember { mutableStateOf<String?>(null) }
-    // 网络日志保留条数编辑
-    var showLogKeepEdit by remember { mutableStateOf(false) }
     // 工具调用轮数上限编辑
     var showToolRoundsEdit by remember { mutableStateOf(false) }
 
@@ -149,55 +143,17 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionCard(title = "局域网") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("记录请求日志", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "记录每次局域网请求的设备、模型、耗时与用量，供「局域网 → 请求日志」页查看",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = logRequestsEnabled,
-                        onCheckedChange = { settings.setLogRequestsEnabled(it) },
-                    )
-                }
-            }
-            SectionCard(title = "网络日志") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("记录全局网络日志", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "记录 App 发出的每条网络请求（聊天/模型列表/生图/视频任务等）的" +
-                                "地址、请求头、请求体与响应；流式响应记录帧原文前缀",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(
-                        checked = networkLogEnabled,
-                        onCheckedChange = { settings.setNetworkLogEnabled(it) },
-                    )
-                }
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
+            SectionCard(title = "网络设置") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onOpenNetworkLog),
+                        .clickable(onClick = onOpenNetworkSettings),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("查看网络日志", style = MaterialTheme.typography.bodyMedium)
+                        Text("网络设置", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "按时间倒序查看每条请求详情，JSON 可视化展开折叠",
+                            "User-Agent、局域网请求日志与全局网络日志",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -207,11 +163,6 @@ fun SettingsScreen(
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text("保留条数", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { showLogKeepEdit = true }) { Text("$networkLogKeep 条  修改") }
                 }
             }
             SectionCard(title = "工具调用") {
@@ -366,26 +317,6 @@ fun SettingsScreen(
                 showIncludeKeysWarning = false
             }) { Text("仍然包含") } },
             dismissButton = { TextButton(onClick = { showIncludeKeysWarning = false }) { Text("取消") } },
-        )
-    }
-
-    if (showLogKeepEdit) {
-        TextFieldDialog(
-            title = "网络日志保留条数",
-            initial = networkLogKeep.toString(),
-            onDismiss = { showLogKeepEdit = false },
-            onValidate = { v ->
-                val n = v.trim().toIntOrNull()
-                when {
-                    n == null -> "请输入数字"
-                    n < 50 || n > 2000 -> "范围 50 ~ 2000 条"
-                    else -> null
-                }
-            },
-            onConfirm = { v ->
-                v.trim().toIntOrNull()?.let { settings.setNetworkLogKeep(it) }
-                showLogKeepEdit = false
-            },
         )
     }
 

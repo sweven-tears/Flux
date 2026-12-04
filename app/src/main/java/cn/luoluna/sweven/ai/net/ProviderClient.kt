@@ -81,6 +81,7 @@ class ProviderClient {
         .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         // 全局网络日志打点（设置页开关，关闭时零开销直通）；streamHttp 由本 client 派生自动继承
+        .addInterceptor(NetworkUserAgent.interceptor)
         .addInterceptor(NetworkLog.interceptor)
         .build()
 
@@ -237,7 +238,7 @@ class ProviderClient {
                 "$base/models/$model:$action"
             }
             ProviderProtocol.ANTHROPIC -> "$base/messages"
-            else -> "$base/chat/completions"
+            else -> ProviderProtocol.openAiChatUrl(baseUrl, protocol)
         }
         val jsonBody = toUpstreamBody(protocol, body).toString()
             .toRequestBody("application/json; charset=utf-8".toMediaType())

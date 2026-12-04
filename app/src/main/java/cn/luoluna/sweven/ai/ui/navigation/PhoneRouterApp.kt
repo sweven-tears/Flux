@@ -52,6 +52,7 @@ import cn.luoluna.sweven.ai.ui.provider.SmartRouteScreen
 import cn.luoluna.sweven.ai.ui.settings.CreationsScreen
 import cn.luoluna.sweven.ai.ui.settings.NetworkLogDetailScreen
 import cn.luoluna.sweven.ai.ui.settings.NetworkLogScreen
+import cn.luoluna.sweven.ai.ui.settings.NetworkSettingsScreen
 import cn.luoluna.sweven.ai.ui.settings.SettingsScreen
 import cn.luoluna.sweven.ai.ui.tools.CustomToolEditorScreen
 import cn.luoluna.sweven.ai.ui.tools.NEW_TOOL_ID
@@ -69,6 +70,7 @@ object Routes {
     const val MODEL_ABNORMAL = "model_abnormal"
     const val LAN = "lan"
     const val SETTINGS = "settings"
+    const val NETWORK_SETTINGS = "settings/network"
     const val CREATIONS = "creations"
     const val NETWORK_LOG = "network_log"
     const val NETWORK_LOG_DETAIL = "network_log_detail/{id}"
@@ -297,6 +299,12 @@ fun PhoneRouterApp(
                     SettingsScreen(
                         onBack = { navController.popBackStack() },
                         onOpenCreations = { navController.navigate(Routes.CREATIONS) },
+                        onOpenNetworkSettings = { navController.navigate(Routes.NETWORK_SETTINGS) },
+                    )
+                }
+                composable(Routes.NETWORK_SETTINGS) {
+                    NetworkSettingsScreen(
+                        onBack = { navController.popBackStack() },
                         onOpenNetworkLog = { navController.navigate(Routes.NETWORK_LOG) },
                     )
                 }

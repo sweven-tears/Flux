@@ -169,7 +169,7 @@ fun ToolsCenterScreen(
                             "• test：在 QuickJS 沙箱里试跑一次\n" +
                             "• enable / disable：直接生效\n\n" +
                             "注意：test 会执行模型生成的代码，但沙箱无网络/无 DOM/无文件，10 秒超时；" +
-                            "HTTP 类型的 test 会真实发出请求（可在「设置 → 网络日志」查看）。",
+                            "HTTP 类型的 test 会真实发出请求（可在「设置 → 网络设置 → 网络日志」查看）。",
                     )
                 },
             ) {
@@ -225,7 +225,7 @@ fun ToolsCenterScreen(
                             "自建 SearXNG 实例最稳定（需在实例 settings 里开启 json 格式，公共实例常被限流）。\n\n" +
                             "只在模型勾选「联网搜索」工具时才会用到；这里改配置立即生效、无需重启。\n" +
                             "抓取类源可能被风控或改版，失败时工具会返回每个源各自的原因，便于判断是网络问题还是配置问题。\n\n" +
-                            "搜索请求可在「设置 → 网络日志」里查看。",
+                            "搜索请求可在「设置 → 网络设置 → 网络日志」里查看。",
                     )
                 },
             ) {
@@ -399,7 +399,7 @@ fun ToolsCenterScreen(
                         append("1. 工具调用仅对支持「工具调用」能力的模型生效（模型编辑器里勾选），且厂商协议为 OpenAI 兼容。\n")
                         append("2. 勾选工具后，模型会在需要时自动调用，整轮调用链会折叠显示在回复里。\n")
                         append("3. JS 执行器为沙箱执行（无网络、无文件、无 DOM），单次执行最长 10 秒。\n")
-                        append("4. 自定义 HTTP 工具的真实请求会出现在「设置 → 网络日志」里，便于排查。")
+                        append("4. 自定义 HTTP 工具的真实请求会出现在「设置 → 网络设置 → 网络日志」里，便于排查。")
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

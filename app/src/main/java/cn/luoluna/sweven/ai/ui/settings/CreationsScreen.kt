@@ -8,6 +8,9 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
@@ -27,17 +29,16 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +52,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.luoluna.sweven.ai.App
@@ -61,6 +66,9 @@ import cn.luoluna.sweven.ai.ui.chat.rememberDataUrlBitmap
 import cn.luoluna.sweven.ai.ui.chat.rememberDataUrlThumb
 import cn.luoluna.sweven.ai.ui.chat.rememberGallerySaver
 import cn.luoluna.sweven.ai.ui.chat.rememberVideoFrame
+import cn.luoluna.sweven.ai.ui.common.FullPageScaffold
+import cn.luoluna.sweven.ai.ui.common.HigAlertDialog
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.common.openImageExternally
 import cn.luoluna.sweven.ai.ui.common.openVideoExternally
 import kotlinx.coroutines.delay
@@ -156,113 +164,111 @@ fun CreationsScreen(onBack: () -> Unit, onOpenChat: (Long) -> Unit) {
         selected = emptySet()
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(if (selecting) "已选 ${selected.size} 项" else "我的创作") },
-                navigationIcon = {
-                    IconButton(onClick = { if (selecting) exitSelection() else onBack() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+    FullPageScaffold(
+        title = if (selecting) "已选 ${selected.size} 项" else "我的创作",
+        onBack = { if (selecting) exitSelection() else onBack() },
+        actions = {
+            if (selecting) {
+                IconButton(
+                    enabled = selected.isNotEmpty(),
+                    onClick = {
+                        val urls = filtered.filter { it.key in selected }.map { it.url }
+                        saveToGallery(urls)
+                        exitSelection()
+                    },
+                ) {
+                    Icon(Icons.Filled.Download, contentDescription = "下载到相册")
+                }
+                IconButton(
+                    enabled = selected.isNotEmpty(),
+                    onClick = { confirmDelete = true },
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = "删除")
+                }
+                IconButton(onClick = {
+                    selected = if (selected.size == filtered.size) {
+                        emptySet()
+                    } else {
+                        filtered.map { it.key }.toSet()
                     }
-                },
-                actions = {
-                    if (selecting) {
-                        IconButton(
-                            enabled = selected.isNotEmpty(),
-                            onClick = {
-                                val urls = filtered.filter { it.key in selected }.map { it.url }
-                                saveToGallery(urls)
-                                exitSelection()
-                            },
-                        ) {
-                            Icon(Icons.Filled.Download, contentDescription = "下载到相册")
-                        }
-                        IconButton(
-                            enabled = selected.isNotEmpty(),
-                            onClick = { confirmDelete = true },
-                        ) {
-                            Icon(Icons.Filled.Delete, contentDescription = "删除")
-                        }
-                        IconButton(onClick = {
-                            selected = if (selected.size == filtered.size) {
-                                emptySet()
-                            } else {
-                                filtered.map { it.key }.toSet()
-                            }
-                        }) {
-                            Icon(Icons.Filled.SelectAll, contentDescription = "全选/全不选")
-                        }
-                    } else if (items.isNotEmpty()) {
-                        TextButton(onClick = { selecting = true }) { Text("选择") }
-                    }
-                },
-            )
+                }) {
+                    Icon(Icons.Filled.SelectAll, contentDescription = "全选/全不选")
+                }
+            } else if (items.isNotEmpty()) {
+                TextButton(onClick = { selecting = true }) { Text("选择") }
+            }
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding),
+        Box(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("全部") })
-                FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("图像") })
-                FilterChip(selected = tab == 2, onClick = { tab = 2 }, label = { Text("视频") })
-            }
-            if (filtered.isEmpty()) {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+            Column(Modifier.widthIn(max = UiMetrics.contentWidth).fillMaxSize()) {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = UiMetrics.pagePadding, vertical = 8.dp),
                 ) {
-                    Icon(
-                        Icons.Filled.PhotoLibrary,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    )
-                    Text(
-                        if (tab == 2) "暂无视频创作，去聊天页用视频生成模型试试" else "还没有创作，去聊天页用生图模型生成第一张图吧",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
+                    val labels = listOf("全部", "图像", "视频")
+                    labels.forEachIndexed { index, label ->
+                        SegmentedButton(
+                            selected = tab == index,
+                            onClick = { tab = index },
+                            shape = SegmentedButtonDefaults.itemShape(index, labels.size),
+                        ) { Text(label) }
+                    }
                 }
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(filtered, key = { it.key }) { item ->
-                        CreationThumb(
-                            item = item,
-                            selecting = selecting,
-                            selected = item.key in selected,
-                            onClick = {
-                                if (selecting) {
-                                    selected = if (item.key in selected) selected - item.key else selected + item.key
-                                } else if (item.isVideo && videoOpenExternal) {
-                                    item.videoPath?.let { openVideoExternally(context, java.io.File(it)) }
-                                } else if (!item.isVideo && imageOpenExternal) {
-                                    openImageExternally(context, item.url)
-                                } else {
-                                    previewKey = item.key
-                                }
-                            },
-                            onLongClick = {
-                                if (!selecting) {
-                                    selecting = true
-                                    selected = setOf(item.key)
-                                }
-                            },
+                if (filtered.isEmpty()) {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.PhotoLibrary,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         )
+                        Text(
+                            if (tab == 2) "暂无视频创作，去聊天页用视频生成模型试试" else "还没有创作，去聊天页用生图模型生成第一张图吧",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 100.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = UiMetrics.pagePadding, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(filtered, key = { it.key }) { item ->
+                            CreationThumb(
+                                item = item,
+                                selecting = selecting,
+                                selected = item.key in selected,
+                                onClick = {
+                                    if (selecting) {
+                                        selected = if (item.key in selected) selected - item.key else selected + item.key
+                                    } else if (item.isVideo && videoOpenExternal) {
+                                        item.videoPath?.let { openVideoExternally(context, java.io.File(it)) }
+                                    } else if (!item.isVideo && imageOpenExternal) {
+                                        openImageExternally(context, item.url)
+                                    } else {
+                                        previewKey = item.key
+                                    }
+                                },
+                                onLongClick = {
+                                    if (!selecting) {
+                                        selecting = true
+                                        selected = setOf(item.key)
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -277,7 +283,7 @@ fun CreationsScreen(onBack: () -> Unit, onOpenChat: (Long) -> Unit) {
             previewKey = null
         } else if (item.isVideo) {
             val sourceTitle = item.conversationId.takeIf { it != 0L }?.let { conversationTitles[it] }
-            AlertDialog(
+            HigAlertDialog(
                 onDismissRequest = { previewKey = null },
                 confirmButton = {
                     TextButton(onClick = { previewKey = null }) { Text("关闭") }
@@ -347,7 +353,7 @@ fun CreationsScreen(onBack: () -> Unit, onOpenChat: (Long) -> Unit) {
     }
 
     if (confirmDelete) {
-        AlertDialog(
+        HigAlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("清理创作") },
             text = {
@@ -382,7 +388,7 @@ fun CreationsScreen(onBack: () -> Unit, onOpenChat: (Long) -> Unit) {
                         }
                         Toast.makeText(context, "已清理 ${targets.size} 件作品", Toast.LENGTH_SHORT).show()
                     }
-                }) { Text("清理") }
+                }) { Text("清理", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } },
         )
@@ -404,9 +410,13 @@ private fun CreationThumb(
     Box(
         Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "选择作品")
+            .semantics {
+                contentDescription = if (item.isVideo) "视频作品" else "图像作品"
+                if (selecting) this.selected = selected
+            },
     ) {
         if (bitmap != null) {
             Image(
@@ -419,7 +429,7 @@ private fun CreationThumb(
         if (item.isVideo) {
             Icon(
                 Icons.Filled.PlayArrow,
-                contentDescription = "视频",
+                contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .align(Alignment.Center)

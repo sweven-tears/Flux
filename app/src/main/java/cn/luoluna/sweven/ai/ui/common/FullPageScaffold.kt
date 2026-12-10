@@ -2,23 +2,12 @@ package cn.luoluna.sweven.ai.ui.common
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-/**
- * 全屏页面统一模板：标准 Scaffold + TopAppBar（ArrowBack 返回）。
- * 供自由复制 / 请求详情 / 内置浏览器等由弹层改造而来的独立页面共用；
- * insets 全部交给 M3 默认行为（TopAppBar 吃状态栏、Scaffold 吃导航栏），不再手动处理。
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 共用次级页面的标题栏、返回入口与系统安全区。 */
 @Composable
 fun FullPageScaffold(
     onBack: () -> Unit,
@@ -29,23 +18,18 @@ fun FullPageScaffold(
 ) {
     Scaffold(
         modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            HigTopBar(
                 title = title,
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
+                navigationIcon = { BackButton(onBack) },
                 actions = actions,
             )
         },
-    ) { padding ->
-        content(padding)
-    }
+        content = content,
+    )
 }
 
-/** 纯文本标题的便捷重载 */
 @Composable
 fun FullPageScaffold(
     title: String,
@@ -56,7 +40,7 @@ fun FullPageScaffold(
 ) {
     FullPageScaffold(
         onBack = onBack,
-        title = { Text(title) },
+        title = { PageTitle(title) },
         modifier = modifier,
         actions = actions,
         content = content,

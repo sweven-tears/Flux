@@ -8,6 +8,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,15 +19,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Delete
@@ -34,22 +40,17 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,6 +79,12 @@ import cn.luoluna.sweven.ai.data.repo.SmartHealth
 import cn.luoluna.sweven.ai.data.repo.capabilityGaps
 import cn.luoluna.sweven.ai.data.repo.intersectCapability
 import cn.luoluna.sweven.ai.ui.common.ConfirmDialog
+import cn.luoluna.sweven.ai.ui.common.FullPageScaffold
+import cn.luoluna.sweven.ai.ui.common.GroupDivider
+import cn.luoluna.sweven.ai.ui.common.HigBottomSheet
+import cn.luoluna.sweven.ai.ui.common.PageTitle
+import cn.luoluna.sweven.ai.ui.common.SectionHeading
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.common.ModelBadgesRow
 import cn.luoluna.sweven.ai.ui.common.ModeSelectDialog
 import cn.luoluna.sweven.ai.ui.common.ReorderState
@@ -192,141 +200,127 @@ fun SmartRouteScreen(onBack: () -> Unit) {
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("智能路由") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding),
+    FullPageScaffold(title = "智能路由", onBack = onBack) { padding ->
+        Box(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // 全局路由参数（响应模式/超时/冷却/轮巡，对聚合模型与路由分组同时生效）
-            RouteParamsSummaryCard(
-                summary = "${SmartModes.labelOf(responseMode)} · 首字${timeoutSeconds}s · " +
-                    "轮巡${maxRounds}轮 · 冷却${cooldownThreshold}次/${cooldownSeconds}s",
-                onEdit = { showParamsSheet = true },
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
-                state = listState,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // ---------------- 路由分组 ----------------
-                item(key = "groups_header") {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("路由分组", style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                "同族模型（跨厂商/版本号）聚为一组，对外暴露为 flux-模型名，组内自动切换；" +
-                                    "也可自定义组名建组后自由添加成员",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(onClick = { showAddGroup = true }) {
-                            Icon(Icons.Filled.Add, contentDescription = "新建路由分组")
-                        }
-                    }
-                }
-                if (groups.isEmpty()) {
-                    item(key = "groups_empty") {
-                        Text(
-                            "还没有路由分组。点上方 + 搜索模型 id 快捷归组，或输入自定义组名建组后自由添加成员。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Column(Modifier.widthIn(max = UiMetrics.contentWidth).fillMaxSize()) {
+                // 全局路由参数（响应模式/超时/冷却/轮巡，对聚合模型与路由分组同时生效）
+                RouteParamsSummaryCard(
+                    summary = "${SmartModes.labelOf(responseMode)} · 首字${timeoutSeconds}s · " +
+                        "轮巡${maxRounds}轮 · 冷却${cooldownThreshold}次/${cooldownSeconds}s",
+                    onEdit = { showParamsSheet = true },
+                    modifier = Modifier.padding(horizontal = UiMetrics.pagePadding, vertical = 8.dp),
+                )
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = UiMetrics.pagePadding, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // ---------------- 路由分组 ----------------
+                    item(key = "groups_header") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 4.dp),
-                        )
-                    }
-                } else {
-                    val enabledProviderIds = providers.filter { it.enabled }.map { it.id }.toSet()
-                    groups.forEach { group ->
-                        val groupMembers = members.filter { it.groupId == group.id }
-                        // 短板口径只统计「启用且厂商未停用」的成员——被禁成员不参与交集，也不拖低短板
-                        val activePairs = groupMembers
-                            .filter { it.enabled && it.providerId in enabledProviderIds }
-                            .mapNotNull { m ->
-                                models.firstOrNull { it.providerId == m.providerId && it.ref == m.modelName }
-                                    ?.let { m to it }
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                SectionHeading("路由分组")
+                                Text(
+                                    "同族模型（跨厂商/版本号）聚为一组，对外暴露为 flux-模型名，组内自动切换；" +
+                                        "也可自定义组名建组后自由添加成员",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                        val gaps = capabilityGaps(activePairs.map { it.second })
-                        val expandedNow = group.id == expandedGroupId
-                        val card: @Composable LazyItemScope.() -> Unit = {
-                            RouteGroupCard(
-                                group = group,
-                                memberCount = groupMembers.size,
-                                memberModels = activePairs.map { it.second },
-                                gapText = gaps.takeIf { it.isNotEmpty() }?.let { gapLine(it, providers) },
-                                onShowGaps = { gapSheetGroup = group },
-                                expanded = expandedNow,
-                                onToggleExpand = { expandedGroupId = if (expandedNow) null else group.id },
-                                isOpen = openSwipeKey == "g${group.id}",
-                                onOpenChange = { open -> openSwipeKey = if (open) "g${group.id}" else null },
-                                onToggle = { nv ->
-                                    scope.launch { app.database.smartRouteGroupDao().update(group.copy(enabled = nv)) }
-                                },
-                                onDelete = { deleteGroupTarget = group },
-                                reorderState = reorderState,
-                                modifier = Modifier.animateItem(),
+                            TextButton(onClick = { showAddGroup = true }) { Text("新建") }
+                        }
+                    }
+                    if (groups.isEmpty()) {
+                        item(key = "groups_empty") {
+                            Text(
+                                "还没有路由分组。轻点「新建」搜索同族模型，或输入自定义组名。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 4.dp),
                             )
                         }
-                        // 展开中的分组卡吸顶：成员行从其下方穿过，翻阅组内成员时组名常驻
-                        if (expandedNow) {
-                            stickyHeader(key = "g${group.id}", content = card)
-                        } else {
-                            item(key = "g${group.id}", content = card)
-                        }
-                        // 成员行作为独立 LazyColumn item：拖拽排序与侧滑互斥才能命中可见项
-                        if (expandedNow) {
-                            items(groupMembers, key = { "m${it.id}" }) { member ->
-                                RouteMemberRow(
-                                    member = member,
-                                    providers = providers,
-                                    models = models,
-                                    gaps = gaps,
-                                    reorderState = reorderState,
-                                    isOpen = openSwipeKey == "m${member.id}",
-                                    onOpenChange = { open -> openSwipeKey = if (open) "m${member.id}" else null },
+                    } else {
+                        val enabledProviderIds = providers.filter { it.enabled }.map { it.id }.toSet()
+                        groups.forEach { group ->
+                            val groupMembers = members.filter { it.groupId == group.id }
+                            // 短板口径只统计「启用且厂商未停用」的成员——被禁成员不参与交集，也不拖低短板
+                            val activePairs = groupMembers
+                                .filter { it.enabled && it.providerId in enabledProviderIds }
+                                .mapNotNull { m ->
+                                    models.firstOrNull { it.providerId == m.providerId && it.ref == m.modelName }
+                                        ?.let { m to it }
+                                }
+                            val gaps = capabilityGaps(activePairs.map { it.second })
+                            val expandedNow = group.id == expandedGroupId
+                            val card: @Composable LazyItemScope.() -> Unit = {
+                                RouteGroupCard(
+                                    group = group,
+                                    memberCount = groupMembers.size,
+                                    memberModels = activePairs.map { it.second },
+                                    gapText = gaps.takeIf { it.isNotEmpty() }?.let { gapLine(it, providers) },
+                                    onShowGaps = { gapSheetGroup = group },
+                                    expanded = expandedNow,
+                                    onToggleExpand = { expandedGroupId = if (expandedNow) null else group.id },
+                                    isOpen = openSwipeKey == "g${group.id}",
+                                    onOpenChange = { open -> openSwipeKey = if (open) "g${group.id}" else null },
                                     onToggle = { nv ->
-                                        scope.launch {
-                                            app.database.smartRouteMemberDao().update(member.copy(enabled = nv))
-                                        }
+                                        scope.launch { app.database.smartRouteGroupDao().update(group.copy(enabled = nv)) }
                                     },
-                                    onRemove = {
-                                        scope.launch { app.database.smartRouteMemberDao().delete(member) }
-                                    },
-                                    modifier = Modifier
-                                        .padding(start = 24.dp)
-                                        .animateItem(),
+                                    onDelete = { deleteGroupTarget = group },
+                                    reorderState = reorderState,
+                                    modifier = Modifier.animateItem(),
                                 )
                             }
-                            item(key = "m_add_${group.id}") {
-                                AddMemberRow(
-                                    onClick = { addMembersGroup = group },
-                                    modifier = Modifier
-                                        .padding(start = 24.dp)
-                                        .animateItem(),
-                                )
+                            // 展开中的分组卡吸顶：成员行从其下方穿过，翻阅组内成员时组名常驻
+                            if (expandedNow) {
+                                stickyHeader(key = "g${group.id}", content = card)
+                            } else {
+                                item(key = "g${group.id}", content = card)
+                            }
+                            // 成员行作为独立 LazyColumn item：拖拽排序与侧滑互斥才能命中可见项
+                            if (expandedNow) {
+                                items(groupMembers, key = { "m${it.id}" }) { member ->
+                                    RouteMemberRow(
+                                        member = member,
+                                        providers = providers,
+                                        models = models,
+                                        gaps = gaps,
+                                        reorderState = reorderState,
+                                        isOpen = openSwipeKey == "m${member.id}",
+                                        onOpenChange = { open -> openSwipeKey = if (open) "m${member.id}" else null },
+                                        onToggle = { nv ->
+                                            scope.launch {
+                                                app.database.smartRouteMemberDao().update(member.copy(enabled = nv))
+                                            }
+                                        },
+                                        onRemove = {
+                                            scope.launch { app.database.smartRouteMemberDao().delete(member) }
+                                        },
+                                        modifier = Modifier
+                                            .padding(start = 24.dp)
+                                            .animateItem(),
+                                    )
+                                }
+                                item(key = "m_add_${group.id}") {
+                                    AddMemberRow(
+                                        onClick = { addMembersGroup = group },
+                                        modifier = Modifier
+                                            .padding(start = 24.dp)
+                                            .animateItem(),
+                                    )
+                                }
                             }
                         }
                     }
+                    item(key = "footer") { Spacer(Modifier.height(12.dp)) }
                 }
-                item(key = "footer") { Spacer(Modifier.height(12.dp)) }
             }
         }
     }
@@ -589,13 +583,18 @@ private fun RouteParamsSummaryCard(
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(modifier) {
+    Surface(
+        onClick = onEdit,
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onEdit)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .heightIn(min = UiMetrics.touchTarget)
+                .padding(16.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text("路由参数", style = MaterialTheme.typography.titleSmall)
@@ -605,7 +604,12 @@ private fun RouteParamsSummaryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = onEdit) { Text("修改") }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "修改路由参数",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }
@@ -630,7 +634,7 @@ private fun RouteParamsSheet(
     onEditCooldownThreshold: () -> Unit,
     onEditCooldownSeconds: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HigBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -638,7 +642,7 @@ private fun RouteParamsSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
-            Text("路由参数", style = MaterialTheme.typography.titleMedium)
+            PageTitle("路由参数")
             Text(
                 "对本机聊天与局域网网关的路由分组、聚合模型同时生效；" +
                     "局域网设备的响应模式在「局域网 → 已授权设备」页按设备单独设置。",
@@ -743,7 +747,7 @@ private fun RouteGroupCard(
         isOpen = isOpen,
         onOpenChange = onOpenChange,
     ) {
-        Card {
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -843,7 +847,7 @@ private fun GroupGapSheet(
     onEditModel: (ModelEntity) -> Unit,
     onDisableMember: (SmartRouteMemberEntity) -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HigBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -851,7 +855,7 @@ private fun GroupGapSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
-            Text("短板明细 · ${group.routeName}", style = MaterialTheme.typography.titleMedium)
+            PageTitle("短板明细 · ${group.routeName}")
             Text(
                 "对外能力取启用成员的交集：某项只有全员支持才会声明。" +
                     "禁用短板成员或点「调整能力」补齐后，交集自动回升。",
@@ -959,7 +963,7 @@ private fun RouteMemberRow(
         isOpen = isOpen,
         onOpenChange = onOpenChange,
     ) {
-        Card {
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -1047,7 +1051,7 @@ private fun AddGroupSheet(
     // 输入词清洗为合法组名：无同族匹配时也可据此建自定义组
     val customKey = sanitizeGroupKey(query)
 
-    ModalBottomSheet(
+    HigBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -1057,7 +1061,7 @@ private fun AddGroupSheet(
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
         ) {
-            Text("新建路由分组", style = MaterialTheme.typography.titleMedium)
+            PageTitle("新建路由分组")
             Text(
                 "搜索模型 id 快捷归组（同族自动聚并），或输入自定义组名建组后自由添加成员；" +
                     "对外暴露为 flux-组名，组内按成员顺序自动切换。",
@@ -1317,7 +1321,7 @@ private fun AddGroupMembersSheet(
         .filter { (it.providerId to it.ref) !in matchedKeys }
         .filter { pass(it) }
 
-    ModalBottomSheet(
+    HigBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -1458,12 +1462,12 @@ private fun MemberCheckRow(
     val p = providers.firstOrNull { it.id == model.providerId }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = UiMetrics.touchTarget)
+            .toggleable(value = (model.providerId to model.ref) in checked, role = Role.Checkbox, onValueChange = onToggle)
+            .padding(horizontal = UiMetrics.pagePadding, vertical = 6.dp),
     ) {
-        Checkbox(
-            checked = (model.providerId to model.ref) in checked,
-            onCheckedChange = onToggle,
-        )
+        Checkbox(checked = (model.providerId to model.ref) in checked, onCheckedChange = null)
         Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
             Text(
                 "${p?.alias ?: "?"} / ${model.alias?.takeIf { it.isNotBlank() } ?: model.ref}",
@@ -1482,4 +1486,5 @@ private fun MemberCheckRow(
             ModelBadgesRow(model, Modifier.padding(top = 2.dp))
         }
     }
+    GroupDivider()
 }

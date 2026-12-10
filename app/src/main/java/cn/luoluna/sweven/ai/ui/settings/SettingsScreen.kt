@@ -3,29 +3,22 @@ package cn.luoluna.sweven.ai.ui.settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,12 +29,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.luoluna.sweven.ai.App
 import cn.luoluna.sweven.ai.data.AppSettings
 import cn.luoluna.sweven.ai.data.BackupManager
-import cn.luoluna.sweven.ai.ui.common.SectionCard
+import cn.luoluna.sweven.ai.ui.common.HigAlertDialog
+import cn.luoluna.sweven.ai.ui.common.FullPageScaffold
+import cn.luoluna.sweven.ai.ui.common.GroupDivider
+import cn.luoluna.sweven.ai.ui.common.GroupedSection
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.common.TextFieldDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,7 +50,6 @@ import java.util.Locale
 
 private val backupTimeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -123,156 +120,85 @@ fun SettingsScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("设置") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 12.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            SectionCard(title = "网络设置") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenNetworkSettings),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("网络设置", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "User-Agent、局域网请求日志与全局网络日志",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    FullPageScaffold(title = "设置", onBack = onBack) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier
+                    .widthIn(max = UiMetrics.contentWidth)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(UiMetrics.pagePadding),
+                verticalArrangement = Arrangement.spacedBy(UiMetrics.sectionSpacing),
+            ) {
+                GroupedSection(title = "连接与工具") {
+                    SettingsEntryRow(
+                        title = "网络设置",
+                        summary = "User-Agent、局域网请求日志、全局网络日志",
+                        onClick = onOpenNetworkSettings,
+                    )
+                    GroupDivider()
+                    SettingsEntryRow(
+                        title = "单次提问最多调用轮数",
+                        value = if (toolMaxRounds <= 0) "不限" else "$toolMaxRounds 轮",
+                        summary = "达到上限时停止继续调用，已产生的调用与结果完整保留。",
+                        onClick = { showToolRoundsEdit = true },
                     )
                 }
-            }
-            SectionCard(title = "工具调用") {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        Text("单次提问最多调用轮数", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "指一次提问内模型连续发起工具调用的轮数上限；达到上限只停止继续调用，" +
-                                "已产生的调用与结果仍完整保留。0 = 不限，由模型自行收敛" +
-                                "（想强制收口时再设个小值）。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = { showToolRoundsEdit = true }) {
-                        Text(if (toolMaxRounds <= 0) "不限  修改" else "$toolMaxRounds 轮  修改")
-                    }
+                GroupedSection(title = "文件与创作") {
+                    SettingsSwitchRow(
+                        title = "图片用系统应用打开",
+                        checked = imageOpenExternal,
+                        summary = "关闭时使用内置图片预览。",
+                        onCheckedChange = settings::setImageOpenExternal,
+                    )
+                    GroupDivider()
+                    SettingsSwitchRow(
+                        title = "视频用系统应用打开",
+                        checked = videoOpenExternal,
+                        summary = "关闭时使用内置视频播放器。",
+                        onCheckedChange = settings::setVideoOpenExternal,
+                    )
+                    GroupDivider()
+                    SettingsEntryRow(
+                        title = "我的创作",
+                        summary = "查看、保存到相册或清理 AI 生成的图像与视频",
+                        onClick = onOpenCreations,
+                    )
                 }
-            }
-            SectionCard(title = "数据") {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { exportIncludeKeys = false; showExportDialog = true }) { Text("导出配置") }
-                    TextButton(onClick = {
+                GroupedSection(
+                    title = "配置备份",
+                    footer = "备份厂商、API Key、模型、智能路由、分组预设与路由参数。" +
+                        "导入时全量替换当前配置。聊天记录不包含在内。系统云备份和设备迁移已关闭，换机请先手动导出。",
+                ) {
+                    SettingsEntryRow(title = "导出配置", onClick = {
+                        exportIncludeKeys = false
+                        showExportDialog = true
+                    })
+                    GroupDivider()
+                    SettingsEntryRow(title = "导入配置", onClick = {
                         importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/*"))
-                    }) { Text("导入配置") }
+                    })
                 }
-                Text(
-                    "备份厂商、API Key、模型、智能路由、分组预设与路由参数到文件；" +
-                        "导入时全量替换当前配置。不包含聊天记录。系统云备份和设备迁移已关闭，换机请先手动导出。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            SectionCard(title = "文件打开方式") {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("图片用系统应用打开", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "关闭时点击图片用内置预览查看；开启后点击即交给系统图片查看器",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = imageOpenExternal,
-                            onCheckedChange = { settings.setImageOpenExternal(it) },
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("视频用系统应用打开", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "关闭时点击视频用内置播放器播放；开启后点击即交给系统视频播放器",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = videoOpenExternal,
-                            onCheckedChange = { settings.setVideoOpenExternal(it) },
-                        )
-                    }
-                }
-            }
-            SectionCard(title = "我的创作") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenCreations),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("图像与视频", style = MaterialTheme.typography.bodyMedium)
+                GroupedSection(title = "关于") {
+                    Column(
+                        Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("Flux", style = MaterialTheme.typography.titleMedium)
+                        Text("版本 $versionName", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "集中查看、保存到相册或清理每次 AI 创作；清理后聊天原位显示「资源已被清理」占位",
-                            style = MaterialTheme.typography.bodySmall,
+                            "把手机上配置的模型厂商聚合为 OpenAI 兼容接口，供局域网内其他设备调用。也可在本机直接对话。",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
-            }
-            SectionCard(title = "关于") {
-                Text("Flux", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "版本 $versionName",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "局域网聚合路由网关 + AI 聊天客户端：把手机上配置的模型厂商聚合为 " +
-                        "OpenAI 兼容接口，供局域网内其他设备调用，也可在本机直接对话。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
             }
         }
     }
 
     if (showExportDialog) {
-        AlertDialog(
+        HigAlertDialog(
             onDismissRequest = { showExportDialog = false },
             title = { Text("导出配置") },
             text = {
@@ -280,16 +206,18 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { if (exportIncludeKeys) exportIncludeKeys = false else showIncludeKeysWarning = true },
+                        .heightIn(min = UiMetrics.touchTarget)
+                        .toggleable(value = exportIncludeKeys, role = Role.Checkbox) {
+                            if (it) showIncludeKeysWarning = true else exportIncludeKeys = false
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Checkbox(checked = exportIncludeKeys, onCheckedChange = {
-                        if (it) showIncludeKeysWarning = true else exportIncludeKeys = false
-                    })
+                    Checkbox(checked = exportIncludeKeys, onCheckedChange = null)
                     Column(Modifier.weight(1f)) {
                         Text("包含 API Key", style = MaterialTheme.typography.bodyMedium)
                         Text(
                             "默认不导出 API Key 列表。自定义请求头、URL 和工具脚本仍可能含有你嵌入的凭证，备份文件请勿外传。勾选后将额外导出全部 API Key 明文。",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -308,14 +236,14 @@ fun SettingsScreen(
     }
 
     if (showIncludeKeysWarning) {
-        AlertDialog(
+        HigAlertDialog(
             onDismissRequest = { showIncludeKeysWarning = false },
             title = { Text("确认包含明文密钥") },
             text = { Text("导出的文件将包含全部 API Key 明文，任何拿到该文件的人都能使用你的额度。请勿发送到群聊、Issue 或不可信存储。确定要包含吗？") },
             confirmButton = { TextButton(onClick = {
                 exportIncludeKeys = true
                 showIncludeKeysWarning = false
-            }) { Text("仍然包含") } },
+            }) { Text("仍然包含", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton(onClick = { showIncludeKeysWarning = false }) { Text("取消") } },
         )
     }
@@ -351,7 +279,7 @@ fun SettingsScreen(
             }
         } else {
             val summary = remember(text) { backup.summaryOf(parsed) }
-            AlertDialog(
+            HigAlertDialog(
                 onDismissRequest = { pendingImportText = null },
                 title = { Text("导入配置") },
                 text = {
@@ -391,7 +319,7 @@ fun SettingsScreen(
                                     Toast.makeText(context, "导入失败: ${it.message}", Toast.LENGTH_LONG).show()
                                 }
                         }
-                    }) { Text("导入") }
+                    }) { Text("导入", color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = { TextButton(onClick = { pendingImportText = null }) { Text("取消") } },
             )

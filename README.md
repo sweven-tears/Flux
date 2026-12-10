@@ -6,7 +6,7 @@
 <img alt="platform" src="https://img.shields.io/badge/platform-Android%2026%2B-3DDC84">
 <img alt="kotlin" src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF">
 <img alt="compose" src="https://img.shields.io/badge/Jetpack%20Compose-BOM%202024.12-4285F4">
-<img alt="version" src="https://img.shields.io/badge/version-0.26.0-blue">
+<img alt="version" src="https://img.shields.io/badge/version-0.26.1-blue">
 <img alt="license" src="https://img.shields.io/badge/license-AGPL--3.0-orange">
 </p>
 

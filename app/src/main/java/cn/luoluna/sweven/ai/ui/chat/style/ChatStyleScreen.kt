@@ -5,8 +5,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,27 +16,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -45,8 +43,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role as ControlRole
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.luoluna.sweven.ai.App
@@ -56,7 +58,10 @@ import cn.luoluna.sweven.ai.ui.chat.MarkdownText
 import cn.luoluna.sweven.ai.ui.chat.rememberDataUrlThumb
 import cn.luoluna.sweven.ai.ui.chat.plugin.ChatUiDefaults
 import cn.luoluna.sweven.ai.ui.chat.plugin.ChatUiRegistry
-import cn.luoluna.sweven.ai.ui.common.SectionCard
+import cn.luoluna.sweven.ai.ui.common.FullPageScaffold
+import cn.luoluna.sweven.ai.ui.common.GroupDivider
+import cn.luoluna.sweven.ai.ui.common.GroupedSection
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -67,10 +72,9 @@ import java.util.Locale
  * 也不存在「返回时忘了保存」的状态丢失。代价是拖动滑块会连续写 SharedPreferences
  * （JSON 约 1KB，apply() 异步，可接受）。
  *
- * 参数改动会把握着的皮肤切到 `custom`（chatStyleJson 生效），点预设 chips 则清空自定义回到预设。
+ * 参数改动会切到 `custom`（chatStyleJson 生效），选择预设会清空自定义并启用该预设。
  * 聊天背景**独立存放**：换预设不会把背景一起换掉。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatStyleScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -114,83 +118,66 @@ fun ChatStyleScreen(onBack: () -> Unit) {
         }
     }
 
-    // 固定预览区域（Box 给高度约束，保证 ChatBackground 的 matchParentSize 有效）
-    val previewModifier = Modifier
-        .fillMaxWidth()
-        .heightIn(min = 180.dp, max = 260.dp)
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                title = { Text("界面风格") },
-            )
-        },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    val presets = ChatStylePreset.entries
+    val scroll = rememberScrollState()
+    FullPageScaffold(title = "界面风格", onBack = onBack) { padding ->
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // 置顶预览：Box 提供固定高度约束，ChatBackground 图片才能正确铺满
-            Box(modifier = previewModifier.background(MaterialTheme.colorScheme.surface)) {
-                ChatStylePreview(style = style, background = background, backgroundImage = backgroundImage)
-            }
-
-            // 可滚动参数区域
+            val pinPreview = maxHeight >= 520.dp
             Column(
                 modifier = Modifier
+                    .widthIn(max = UiMetrics.contentWidth)
                     .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                    .then(if (pinPreview) Modifier else Modifier.verticalScroll(scroll))
+                    .padding(horizontal = UiMetrics.pagePadding)
+                    .padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                SectionCard(title = "预设风格") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChatStylePreset.entries.forEach { preset ->
-                            FilterChip(
-                                selected = !isCustom && plugin.id == preset.id,
-                                onClick = {
-                                    settings.setChatStyleJson(null)
-                                    settings.setChatPluginId(preset.id)
-                                },
-                                label = { Text(preset.displayName) },
-                            )
-                        }
-                    }
-                    Text(
-                        if (isCustom) {
-                            "当前是自定义参数：改下面任何一项都会立刻生效（点上面的预设可恢复成预设样式）"
-                        } else {
-                            "点预设立即换风格；再调下面的参数就变成自定义"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    TextButton(onClick = { styleJsonOpen = true }) { Text("编辑样式 JSON（高级）") }
-                }
-
-                ChatStyleParams(style = style, onChange = ::applyStyle)
-
-                ChatBackgroundSection(
-                    background = background,
-                    backgroundImage = backgroundImage,
-                    onPickImage = {
-                        pickBackground.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                ChatStylePreview(style = style, background = background, backgroundImage = backgroundImage)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (pinPreview) Modifier.weight(1f).verticalScroll(scroll) else Modifier)
+                        .padding(bottom = UiMetrics.sectionSpacing),
+                    verticalArrangement = Arrangement.spacedBy(UiMetrics.sectionSpacing),
+                ) {
+                    GroupedSection(
+                        title = "预设风格",
+                        footer = if (isCustom) "当前使用自定义参数。选择预设可恢复该样式。"
+                        else "调整下方参数将切换到自定义样式，改动即时生效。",
+                    ) {
+                        StyleSegments(
+                            labels = presets.map { it.displayName },
+                            selectedIndex = presets.indexOfFirst { !isCustom && plugin.id == it.id },
+                            onSelect = { index ->
+                                settings.setChatStyleJson(null)
+                                settings.setChatPluginId(presets[index].id)
+                            },
+                            modifier = Modifier.padding(8.dp),
                         )
-                    },
-                    onClearImage = {
-                        settings.setChatBackgroundImage(null)
-                        applyBackground(background.copy(kind = ChatBackgroundKind.THEME))
-                    },
-                    onChange = ::applyBackground,
-                )
+                        GroupDivider()
+                        StyleActionRow("编辑样式 JSON（高级）", onClick = { styleJsonOpen = true })
+                    }
+
+                    ChatStyleParams(style = style, onChange = ::applyStyle)
+
+                    ChatBackgroundSection(
+                        background = background,
+                        backgroundImage = backgroundImage,
+                        onPickImage = {
+                            pickBackground.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        onClearImage = {
+                            settings.setChatBackgroundImage(null)
+                            applyBackground(background.copy(kind = ChatBackgroundKind.THEME))
+                        },
+                        onChange = ::applyBackground,
+                    )
+                }
             }
         }
     }
@@ -228,9 +215,11 @@ private fun ChatStylePreview(
         imageDataUrl = backgroundImage,
         modifier = Modifier
             .fillMaxWidth()
-            .height(180.dp),
+            .height(200.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surface),
     ) {
-        Column(Modifier.fillMaxSize().padding(8.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
             ChatMessageRow(profile = style.slotFor(Role.USER).profile) {
                 ChatBubble(style = style.slotFor(Role.USER).style) {
                     Text("帮我把这个方案压成三条要点", style = ChatUiDefaults.bodyTextStyle(style.user))
@@ -254,7 +243,6 @@ private fun ChatStylePreview(
 }
 
 /** 参数调整：按角色（用户/助手/工具）编辑气泡与布局 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatStyleParams(style: ChatStyleConfig, onChange: (ChatStyleConfig) -> Unit) {
     val roles = listOf("用户", "助手", "工具")
@@ -283,16 +271,13 @@ private fun ChatStyleParams(style: ChatStyleConfig, onChange: (ChatStyleConfig) 
         )
     }
 
-    SectionCard(title = "参数调整") {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            roles.forEachIndexed { index, label ->
-                SegmentedButton(
-                    selected = roleIndex == index,
-                    onClick = { roleIndex = index },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = roles.size),
-                ) { Text(label) }
-            }
-        }
+    GroupedSection(title = "参数调整") {
+        StyleSegments(
+            labels = roles,
+            selectedIndex = roleIndex,
+            onSelect = { roleIndex = it },
+            modifier = Modifier.padding(8.dp),
+        )
         StyleSlider("圆角", bubble.cornerRadius.value, 0f..28f, steps = 27) {
             setBubble(bubble.copy(cornerRadius = it.dp))
         }
@@ -311,23 +296,28 @@ private fun ChatStyleParams(style: ChatStyleConfig, onChange: (ChatStyleConfig) 
         StyleSlider("阴影", bubble.shadowElevation.value, 0f..8f, steps = 7) {
             setBubble(bubble.copy(shadowElevation = it.dp))
         }
+        GroupDivider()
         EnumDropdown("填充色", BubbleFillRole.entries, bubble.fill, ::fillLabel) {
             setBubble(bubble.copy(fill = it))
         }
+        GroupDivider()
         EnumDropdown("文字色", BubbleTextRole.entries, bubble.text, ::textLabel) {
             setBubble(bubble.copy(text = it))
         }
+        GroupDivider()
         EnumDropdown("描边", BubbleStrokeRole.entries, bubble.stroke, ::strokeLabel) {
             setBubble(bubble.copy(stroke = it))
         }
+        GroupDivider()
         SwitchRow("等宽字体", bubble.monospace) { setBubble(bubble.copy(monospace = it)) }
+        GroupDivider()
         SwitchRow("底部分隔线", bubble.dividerBottom) { setBubble(bubble.copy(dividerBottom = it)) }
-
-        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-        Text("布局（${roles[roleIndex]}）", style = MaterialTheme.typography.labelMedium)
+    }
+    GroupedSection(title = "布局（${roles[roleIndex]}）") {
         EnumDropdown("对齐", RoleAlign.entries, profile.align, ::alignLabel) {
             setProfile(profile.copy(align = it))
         }
+        GroupDivider()
         StyleSlider(
             label = "最大宽度占比",
             value = profile.maxWidthFraction,
@@ -335,12 +325,12 @@ private fun ChatStyleParams(style: ChatStyleConfig, onChange: (ChatStyleConfig) 
             steps = 7,
             valueText = { String.format(Locale.ROOT, "%.0f%%", it * 100) },
         ) { setProfile(profile.copy(maxWidthFraction = it)) }
+        GroupDivider()
         SwitchRow("显示头像行", profile.showHeader) { setProfile(profile.copy(showHeader = it)) }
     }
 }
 
 /** 聊天背景：跟随主题 / 纯色 / 图片（图片 + 遮罩） */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChatBackgroundSection(
     background: ChatBackgroundStyle,
@@ -350,31 +340,25 @@ private fun ChatBackgroundSection(
     onChange: (ChatBackgroundStyle) -> Unit,
 ) {
     val kinds = ChatBackgroundKind.entries
-    SectionCard(title = "聊天背景") {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            kinds.forEachIndexed { index, kind ->
-                SegmentedButton(
-                    selected = background.kind == kind,
-                    onClick = { onChange(background.copy(kind = kind)) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = kinds.size),
-                ) { Text(kindLabel(kind)) }
-            }
-        }
+    GroupedSection(
+        title = "聊天背景",
+        footer = "未选图片时，聊天页使用主题底色。"
+            .takeIf { background.kind == ChatBackgroundKind.IMAGE && backgroundImage == null },
+    ) {
+        StyleSegments(
+            labels = kinds.map(::kindLabel),
+            selectedIndex = background.kind.ordinal,
+            onSelect = { onChange(background.copy(kind = kinds[it])) },
+            modifier = Modifier.padding(8.dp),
+        )
         when (background.kind) {
-            ChatBackgroundKind.THEME -> Text(
-                "跟随主题底色，聊天页外观与改动前一致",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp),
-            )
+            ChatBackgroundKind.THEME -> Unit
 
-            ChatBackgroundKind.COLOR -> EnumDropdown(
-                "背景色",
-                BubbleFillRole.entries,
-                background.color,
-                ::fillLabel,
-            ) {
-                onChange(background.copy(color = it))
+            ChatBackgroundKind.COLOR -> {
+                GroupDivider()
+                EnumDropdown("背景色", BubbleFillRole.entries, background.color, ::fillLabel) {
+                    onChange(background.copy(color = it))
+                }
             }
 
             ChatBackgroundKind.IMAGE -> {
@@ -386,27 +370,19 @@ private fun ChatBackgroundSection(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .padding(top = 8.dp)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
                             .fillMaxWidth()
-                            .height(120.dp),
+                            .height(120.dp)
+                            .clip(MaterialTheme.shapes.small),
                     )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    TextButton(onClick = onPickImage) { Text(if (bmp == null) "选择图片" else "更换图片") }
-                    if (backgroundImage != null) {
-                        TextButton(onClick = onClearImage) { Text("清除图片") }
-                    }
+                GroupDivider()
+                StyleActionRow(if (bmp == null) "选择图片" else "更换图片", onClick = onPickImage)
+                if (backgroundImage != null) {
+                    GroupDivider()
+                    StyleActionRow("清除图片", destructive = true, onClick = onClearImage)
                 }
-                if (backgroundImage == null) {
-                    Text(
-                        "还没选图片，聊天页暂时按主题底色显示",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                GroupDivider()
                 StyleSlider(
                     label = "图片遮罩",
                     value = background.dim,
@@ -419,7 +395,66 @@ private fun ChatBackgroundSection(
     }
 }
 
-// ---------------- 小控件 ----------------
+@Composable
+private fun StyleSegments(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surfaceContainerHigh)
+            .padding(3.dp)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val selected = selectedIndex == index
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UiMetrics.touchTarget)
+                    .clip(shape)
+                    .background(if (selected) colors.surface else Color.Transparent)
+                    .selectable(selected = selected, role = ControlRole.RadioButton, onClick = { onSelect(index) })
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (selected) colors.primary else colors.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun StyleActionRow(label: String, destructive: Boolean = false, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = UiMetrics.touchTarget)
+            .clickable(role = ControlRole.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (destructive) colors.error else colors.primary,
+        )
+    }
+}
 
 /** 带数值显示的滑块（参数调整里所有 dp/比例参数共用） */
 @Composable
@@ -431,25 +466,39 @@ private fun StyleSlider(
     valueText: (Float) -> String = { it.toInt().toString() },
     onChange: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text(
                 valueText(value),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Slider(value = value, onValueChange = onChange, valueRange = range, steps = steps)
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            steps = steps,
+            modifier = Modifier.fillMaxWidth().heightIn(min = UiMetrics.touchTarget),
+        )
     }
 }
 
 /** 开关行 */
 @Composable
 private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = UiMetrics.touchTarget)
+            .toggleable(value = checked, role = ControlRole.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -463,17 +512,44 @@ private fun <T : Enum<T>> EnumDropdown(
     onSelect: (T) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-    ) {
-        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-        Box {
-            TextButton(onClick = { open = true }) { Text(labelOf(value)) }
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = UiMetrics.touchTarget)
+                .clickable(role = ControlRole.Button) { open = true }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(
+                labelOf(value),
+                modifier = Modifier.widthIn(max = 180.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = colors.onSurfaceVariant,
+            )
+        }
+        Box(Modifier.align(Alignment.BottomEnd)) {
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { option ->
+                    val selected = option == value
                     DropdownMenuItem(
-                        text = { Text(labelOf(option)) },
+                        text = { Text(labelOf(option), style = MaterialTheme.typography.bodyLarge) },
+                        trailingIcon = if (selected) {
+                            { Icon(Icons.Default.Check, contentDescription = "已选中", tint = colors.primary) }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.heightIn(min = UiMetrics.touchTarget),
                         onClick = {
                             onSelect(option)
                             open = false

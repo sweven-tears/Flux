@@ -5,57 +5,58 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Science
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,11 +66,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.luoluna.sweven.ai.App
@@ -78,15 +81,22 @@ import cn.luoluna.sweven.ai.data.db.ModelEntity
 import cn.luoluna.sweven.ai.data.db.ref
 import cn.luoluna.sweven.ai.net.RemoteModel
 import cn.luoluna.sweven.ai.net.TestResult
-import cn.luoluna.sweven.ai.ui.common.ConfirmDialog
+import cn.luoluna.sweven.ai.ui.common.BackButton
+import cn.luoluna.sweven.ai.ui.common.FullPageScaffold
+import cn.luoluna.sweven.ai.ui.common.GroupDivider
+import cn.luoluna.sweven.ai.ui.common.GroupedSection
+import cn.luoluna.sweven.ai.ui.common.HigAlertDialog
+import cn.luoluna.sweven.ai.ui.common.HigTopBar
 import cn.luoluna.sweven.ai.ui.common.ModelBadgesRow
 import cn.luoluna.sweven.ai.ui.common.ModalityTag
 import cn.luoluna.sweven.ai.ui.common.MonoFont
 import cn.luoluna.sweven.ai.ui.common.ReorderState
-import cn.luoluna.sweven.ai.ui.common.SectionCard
+import cn.luoluna.sweven.ai.ui.common.PageTitle
+import cn.luoluna.sweven.ai.ui.common.SectionHeading
 import cn.luoluna.sweven.ai.ui.common.SwipeAction
 import cn.luoluna.sweven.ai.ui.common.SwipeRevealActions
 import cn.luoluna.sweven.ai.ui.common.TextFieldDialog
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.common.maskKey
 import cn.luoluna.sweven.ai.ui.common.normalizeModelId
 import cn.luoluna.sweven.ai.ui.common.paramsSummary
@@ -100,7 +110,7 @@ import kotlinx.coroutines.launch
 private const val PAGE_CONFIG = 0
 private const val PAGE_MODELS = 1
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit = {}) {
     val context = LocalContext.current
@@ -147,8 +157,10 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
     val pagerState = rememberPagerState { 2 }
 
     val p = provider ?: run {
-        Scaffold(topBar = { TopAppBar(title = { Text("厂商详情") }, navigationIcon = { BackButton(onBack) }) }) { _ ->
-            Column(Modifier.padding(32.dp)) { Text("加载中…") }
+        FullPageScaffold(title = "厂商详情", onBack = onBack) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Text("加载中…")
+            }
         }
         return
     }
@@ -179,113 +191,107 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(p.alias) },
+            HigTopBar(
+                title = { PageTitle(p.alias) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    IconButton(onClick = {
-                        scope.launch {
-                            app.database.providerDao().update(p.copy(enabled = !p.enabled))
-                        }
-                    }) {
-                        Icon(
-                            Icons.Filled.PowerSettingsNew,
-                            contentDescription = if (p.enabled) "停用厂商" else "启用厂商",
-                            tint = if (p.enabled) MaterialTheme.colorScheme.onSurfaceVariant
-                            else MaterialTheme.colorScheme.error,
-                        )
-                    }
                     IconButton(onClick = { showModelTest = true }) {
                         Icon(Icons.Filled.Science, contentDescription = "模型测试")
-                    }
-                    IconButton(onClick = { showAliasEdit = true }) {
-                        Icon(Icons.Filled.Edit, contentDescription = "修改厂商名称")
-                    }
-                    IconButton(onClick = { showDeleteProvider = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "删除厂商")
                     }
                 },
             )
         },
         bottomBar = {
-            // 底部 tab + 横向 pager：点击 tab 或左右滑动都能切换
-            TabRow(selectedTabIndex = pagerState.currentPage) {
-                listOf("配置", "模型").forEachIndexed { index, label ->
-                    Tab(
-                        selected = pagerState.currentPage == index,
-                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                        text = { Text(label) },
-                    )
+            Surface(color = MaterialTheme.colorScheme.background) {
+                TabRow(
+                    selectedTabIndex = pagerState.currentPage,
+                    modifier = Modifier.navigationBarsPadding(),
+                    containerColor = MaterialTheme.colorScheme.background,
+                ) {
+                    listOf("配置", "模型").forEachIndexed { index, label ->
+                        Tab(
+                            selected = pagerState.currentPage == index,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                            text = { Text(label) },
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
         ) { page ->
-            when (page) {
-                PAGE_CONFIG -> LazyColumn(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
-                    item(key = "info") {
-                        SectionCard(title = "基本信息") {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("Base URL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(p.baseUrl, style = MaterialTheme.typography.bodyMedium, fontFamily = MonoFont)
-                                }
-                                IconButton(onClick = { showBaseEdit = true }) { Icon(Icons.Filled.Edit, contentDescription = "修改 Base URL") }
-                            }
-                            ProviderProtocolSelector(
-                                protocol = p.protocol,
-                                baseUrl = p.baseUrl,
-                                onProtocolChange = { value ->
-                                    if (p.protocol != value) {
-                                        scope.launch {
-                                            app.database.providerDao().update(p.copy(protocol = value))
-                                            Toast.makeText(
-                                                context,
-                                                "接口协议已更新，请确认 Base URL 与之匹配",
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                when (page) {
+                    PAGE_CONFIG -> LazyColumn(
+                        modifier = Modifier.widthIn(max = UiMetrics.contentWidth).fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(UiMetrics.sectionSpacing),
+                        contentPadding = PaddingValues(horizontal = UiMetrics.pagePadding, vertical = 16.dp),
+                    ) {
+                        item(key = "info") {
+                            GroupedSection(title = "基本信息") {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = UiMetrics.touchTarget)
+                                        .toggleable(value = p.enabled, role = Role.Switch) {
+                                            scope.launch {
+                                                app.database.providerDao().update(p.copy(enabled = !p.enabled))
+                                            }
                                         }
-                                    }
-                                },
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("备注", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(
-                                        p.remark?.takeIf { it.isNotBlank() } ?: "未填写",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (p.remark?.isNotBlank() == true) MaterialTheme.colorScheme.onSurface
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                ) {
+                                    Text("启用厂商", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                    Switch(checked = p.enabled, onCheckedChange = null)
                                 }
-                                IconButton(onClick = { showRemarkEdit = true }) { Icon(Icons.Filled.Edit, contentDescription = "修改备注") }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                testResult?.let { r ->
-                                    Text(
-                                        (if (r.ok) "✓ " else "✗ ") + r.message,
-                                        color = if (r.ok) Color(0xFF16A34A) else MaterialTheme.colorScheme.error,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                } ?: Text(
-                                    p.lastTestMessage ?: "尚未测试连接",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
+                                GroupDivider()
+                                ProviderValueRow("厂商名称", p.alias, "修改厂商名称") { showAliasEdit = true }
+                                GroupDivider()
+                                ProviderValueRow("Base URL", p.baseUrl, "修改 Base URL", mono = true) { showBaseEdit = true }
+                                GroupDivider()
+                                ProviderProtocolSelector(
+                                    protocol = p.protocol,
+                                    baseUrl = p.baseUrl,
+                                    onProtocolChange = { value ->
+                                        if (p.protocol != value) {
+                                            scope.launch {
+                                                app.database.providerDao().update(p.copy(protocol = value))
+                                                Toast.makeText(
+                                                    context,
+                                                    "接口协议已更新，请确认 Base URL 与之匹配",
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        }
+                                    },
                                 )
+                                GroupDivider()
+                                ProviderValueRow(
+                                    "备注", p.remark?.takeIf { it.isNotBlank() } ?: "未填写", "修改备注",
+                                ) { showRemarkEdit = true }
+                            }
+                        }
+                        item(key = "tests") {
+                            GroupedSection(title = "连接测试") {
+                                val result = testResult
+                                Text(
+                                    text = when {
+                                        testing -> "测试中…"
+                                        result != null -> (if (result.ok) "✓ " else "✗ ") + result.message
+                                        else -> p.lastTestMessage ?: "尚未测试连接"
+                                    },
+                                    color = if (result?.ok == false && !testing) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                                GroupDivider()
                                 TextButton(
                                     onClick = {
                                         testing = true
@@ -300,273 +306,251 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
                                         }
                                     },
                                     enabled = !testing,
-                                ) { Text(if (testing) "测试中…" else "测试连接") }
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = UiMetrics.touchTarget),
+                                ) { Text("测试连接") }
                             }
                         }
-                    }
-
-                    // API Keys
-                    item(key = "keys") {
-                        SectionCard(
-                            title = "API Keys（${keys.size}）",
-                            actions = {
-                                TextButton(onClick = { showAddKey = true }) { Text("添加 Key") }
-                            },
-                        ) {
-                            if (keys.isEmpty()) {
-                                Text(
-                                    "尚未配置 API Key",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            keys.forEachIndexed { index, k ->
-                                if (index > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        // 别名可能很长：单行跑马灯，避免挤压右侧按钮
-                                        Text(
-                                            k.alias,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            modifier = Modifier.basicMarquee(),
-                                        )
-                                        // 密钥与模型计数同一行
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                maskKey(k.key),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontFamily = MonoFont,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            Text(
-                                                "  ${models.count { it.apiKeyId == k.id }} 个模型",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
-                                    IconButton(onClick = { copyApiKey(context, k.key) }) {
-                                        Icon(Icons.Filled.ContentCopy, contentDescription = "复制 Key", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                    IconButton(onClick = { deleteKeyTarget = k }) {
-                                        Icon(Icons.Filled.Delete, contentDescription = "删除 Key", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 余额查询入口（密钥列表下方，点击进入账户余额页）
-                    item(key = "balance") {
-                        SectionCard(
-                            title = "获取账户余额",
-                            actions = { TextButton(onClick = onOpenBalance) { Text("管理") } },
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { onOpenBalance() }
-                                    .padding(vertical = 2.dp),
-                            ) {
-                                Column(Modifier.weight(1f)) {
+                        item(key = "keys") {
+                            GroupedSection(title = "API Keys（${keys.size}）") {
+                                if (keys.isEmpty()) {
                                     Text(
-                                        if (p.balanceEnabled) "已开启余额查询" else "未开启余额查询",
+                                        "尚未配置 API Key",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (p.balanceEnabled) MaterialTheme.colorScheme.onSurface
-                                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        when {
-                                            !p.balanceEnabled -> "点击进入「获取账户余额」进行配置"
-                                            quickBalance -> "点击进入余额查询管理"
-                                            else -> "多密钥独立查询，请进入余额页分别查看"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(16.dp),
                                     )
                                 }
-                                if (quickBalance) {
-                                    Text(
-                                        when {
-                                            balanceLoading -> "查询中…"
-                                            balanceValue != null -> balanceValue.orEmpty()
-                                            else -> "—"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 140.dp),
-                                    )
-                                    IconButton(onClick = { refreshBalance() }, enabled = !balanceLoading) {
-                                        if (balanceLoading) {
-                                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                        } else {
-                                            Icon(Icons.Filled.Refresh, contentDescription = "刷新余额")
+                                keys.forEachIndexed { index, k ->
+                                    if (index > 0) GroupDivider()
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                    ) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(k.alias, style = MaterialTheme.typography.bodyLarge)
+                                            Text(maskKey(k.key), style = MaterialTheme.typography.bodyMedium, fontFamily = MonoFont)
+                                            Text(
+                                                "${models.count { it.apiKeyId == k.id }} 个模型",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        IconButton(onClick = { copyApiKey(context, k.key) }) {
+                                            Icon(Icons.Filled.ContentCopy, contentDescription = "复制 ${k.alias} 的 Key")
+                                        }
+                                        IconButton(onClick = { deleteKeyTarget = k }) {
+                                            Icon(Icons.Filled.Delete, contentDescription = "删除 ${k.alias} 的 Key")
                                         }
                                     }
                                 }
-                                Icon(
-                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            balanceError?.let {
-                                Text(
-                                    it,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(top = 4.dp),
-                                )
+                                GroupDivider()
+                                TextButton(
+                                    onClick = { showAddKey = true },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = UiMetrics.touchTarget),
+                                ) { Text("添加 Key") }
                             }
                         }
-                    }
-                    item(key = "balance_spacer") { Spacer(Modifier.height(8.dp)) }
-                }
-
-                else -> {
-                    // 拖拽换位后的本地顺序，落库完成前临时覆盖 Flow 数据
-                    var localModelOrder by remember { mutableStateOf<List<ModelEntity>?>(null) }
-                    val baseModels = localModelOrder ?: models
-                    val displayModels = if (scopeKeyId == null) baseModels else baseModels.filter { it.apiKeyId == scopeKeyId }
-                    val reorderState = rememberReorderState(listState) { fromKey, toKey ->
-                        val from = displayModels.indexOfFirst { it.id == fromKey }
-                        val to = displayModels.indexOfFirst { it.id == toKey }
-                        if (from < 0 || to < 0 || from == to) return@rememberReorderState
-                        val reordered = displayModels.toMutableList().apply { add(to, removeAt(from)) }
-                            .mapIndexed { index, m -> m.copy(sortOrder = index) }
-                        localModelOrder = reordered
-                        scope.launch {
-                            app.database.modelDao().updateAll(reordered)
-                            localModelOrder = null
-                        }
-                    }
-                    // 侧滑删除：同一时间至多一行滑开，滚动列表时收回
-                    var openSwipeModelId by remember { mutableStateOf<Long?>(null) }
-                    LaunchedEffect(listState.isScrollInProgress) {
-                        if (listState.isScrollInProgress) openSwipeModelId = null
-                    }
-
-                    // 单击走 30 分钟缓存（命中时 Toast 提示），双击强制刷新
-                    fun fetchModelList(forceRefresh: Boolean) {
-                        if (fetching) return
-                        fetching = true
-                        fetchError = null
-                        scope.launch {
-                            val key = keys.firstOrNull { it.id == effectiveKeyId }
-                            val cachedAge = app.providerClient.listModelsCacheAge(p.baseUrl, key?.key, p.protocol)
-                            app.providerClient.listModels(
-                                p.baseUrl, key?.key, protocol = p.protocol, forceRefresh = forceRefresh,
-                            )
-                                .onSuccess { list ->
-                                    if (!forceRefresh && cachedAge != null) {
-                                        Toast.makeText(
-                                            context,
-                                            "使用 ${cachedAge / 60_000} 分钟前的缓存，双击「获取列表」可强制刷新",
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                    }
-                                    fetchedModels = list
-                                }
-                                .onFailure { fetchError = it.message ?: "获取失败" }
-                            fetching = false
-                        }
-                    }
-
-                    LazyColumn(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp),
-                        state = listState,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                    ) {
-                        item(key = "models_header") {
-                            Column {
-                                // 范围切换：每把密钥各自管理自己的模型；同名模型跨密钥靠区分名区分
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                ) {
-                                    FilterChip(
-                                        selected = scopeKeyId == null,
-                                        onClick = { scopeKeyId = null },
-                                        label = { Text("全部密钥") },
-                                    )
-                                    keys.forEach { k ->
-                                        FilterChip(
-                                            selected = scopeKeyId == k.id,
-                                            onClick = { scopeKeyId = k.id },
-                                            label = { Text(k.alias) },
-                                        )
-                                    }
-                                }
-                                Text(
-                                    "当前新增/拉取的模型将绑定到「$effectiveKeyAlias」；不同密钥下的同名模型需在编辑页填写不同的区分名。",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 4.dp),
+                        item(key = "balance") {
+                            GroupedSection(title = "账户余额") {
+                                ProviderValueRow(
+                                    title = "余额管理",
+                                    value = when {
+                                        !p.balanceEnabled -> "未开启余额查询"
+                                        quickBalance -> "已开启余额查询"
+                                        else -> "按密钥分别查询"
+                                    },
+                                    action = "打开余额管理",
+                                    edit = false,
+                                    onClick = onOpenBalance,
                                 )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        "模型（${displayModels.size}）",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Box(
-                                        Modifier
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .combinedClickable(
-                                                onClick = { fetchModelList(false) },
-                                                onDoubleClick = { fetchModelList(true) },
-                                            )
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                if (quickBalance) {
+                                    GroupDivider()
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                                            .semantics { liveRegion = LiveRegionMode.Polite },
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
                                         Text(
-                                            if (fetching) "获取中…" else "获取列表",
-                                            color = MaterialTheme.colorScheme.primary,
-                                            style = MaterialTheme.typography.labelLarge,
+                                            if (balanceLoading) "查询中…" else balanceValue ?: "尚未查询",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        balanceError?.let {
+                                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = ::refreshBalance,
+                                        enabled = !balanceLoading,
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = UiMetrics.touchTarget),
+                                    ) { Text("刷新余额") }
+                                }
+                            }
+                        }
+                        item(key = "delete_provider") {
+                            GroupedSection {
+                                TextButton(
+                                    onClick = { showDeleteProvider = true },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = UiMetrics.touchTarget),
+                                ) { Text("删除厂商", color = MaterialTheme.colorScheme.error) }
+                            }
+                        }
+                    }
+
+                    PAGE_MODELS -> {
+                        // 拖拽换位后的本地顺序，落库完成前临时覆盖 Flow 数据
+                        var localModelOrder by remember { mutableStateOf<List<ModelEntity>?>(null) }
+                        val baseModels = localModelOrder ?: models
+                        val displayModels = if (scopeKeyId == null) baseModels else baseModels.filter { it.apiKeyId == scopeKeyId }
+                        fun moveModel(fromKey: Any, toKey: Any) {
+                            val from = displayModels.indexOfFirst { it.id == fromKey }
+                            val to = displayModels.indexOfFirst { it.id == toKey }
+                            if (from < 0 || to < 0 || from == to) return
+                            val reordered = displayModels.toMutableList().apply { add(to, removeAt(from)) }
+                                .mapIndexed { index, m -> m.copy(sortOrder = index) }
+                            localModelOrder = reordered
+                            scope.launch {
+                                app.database.modelDao().updateAll(reordered)
+                                localModelOrder = null
+                            }
+                        }
+                        val reorderState = rememberReorderState(listState, onMove = ::moveModel)
+                        // 侧滑删除：同一时间至多一行滑开，滚动列表时收回
+                        var openSwipeModelId by remember { mutableStateOf<Long?>(null) }
+                        LaunchedEffect(listState.isScrollInProgress) {
+                            if (listState.isScrollInProgress) openSwipeModelId = null
+                        }
+
+                        fun fetchModelList(forceRefresh: Boolean) {
+                            if (fetching) return
+                            fetching = true
+                            fetchError = null
+                            scope.launch {
+                                val key = keys.firstOrNull { it.id == effectiveKeyId }
+                                val cachedAge = app.providerClient.listModelsCacheAge(p.baseUrl, key?.key, p.protocol)
+                                app.providerClient.listModels(
+                                    p.baseUrl, key?.key, protocol = p.protocol, forceRefresh = forceRefresh,
+                                )
+                                    .onSuccess { list ->
+                                        if (!forceRefresh && cachedAge != null) {
+                                            Toast.makeText(
+                                                context,
+                                                "使用 ${cachedAge / 60_000} 分钟前的缓存，可点「强制刷新」重新拉取",
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                        fetchedModels = list
+                                    }
+                                    .onFailure { fetchError = it.message ?: "获取失败" }
+                                fetching = false
+                            }
+                        }
+
+                        LazyColumn(
+                            modifier = Modifier.widthIn(max = UiMetrics.contentWidth).fillMaxSize(),
+                            state = listState,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(horizontal = UiMetrics.pagePadding, vertical = 16.dp),
+                        ) {
+                            item(key = "models_scope") {
+                                GroupedSection(title = "密钥范围", footer = "新增模型将绑定到「$effectiveKeyAlias」。") {
+                                    FlowRow(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = scopeKeyId == null,
+                                            onClick = { scopeKeyId = null },
+                                            label = { Text("全部密钥") },
+                                        )
+                                        keys.forEach { k ->
+                                            FilterChip(
+                                                selected = scopeKeyId == k.id,
+                                                onClick = { scopeKeyId = k.id },
+                                                label = { Text(k.alias) },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            item(key = "models_actions") {
+                                GroupedSection(title = "添加模型", modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)) {
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .heightIn(min = UiMetrics.touchTarget)
+                                                .combinedClickable(
+                                                    enabled = !fetching,
+                                                    role = Role.Button,
+                                                    onClick = { fetchModelList(false) },
+                                                    onDoubleClick = { fetchModelList(true) },
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                if (fetching) "获取中…" else "获取列表",
+                                                color = if (fetching) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                                style = MaterialTheme.typography.labelLarge,
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = { fetchModelList(true) },
+                                            enabled = !fetching,
+                                            modifier = Modifier.heightIn(min = UiMetrics.touchTarget),
+                                        ) { Text("强制刷新") }
+                                        TextButton(
+                                            onClick = { showNewModel = true },
+                                            modifier = Modifier.heightIn(min = UiMetrics.touchTarget),
+                                        ) { Text("手动添加") }
+                                    }
+                                    fetchError?.let {
+                                        Text(
+                                            it,
+                                            color = MaterialTheme.colorScheme.error,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                                .semantics { liveRegion = LiveRegionMode.Polite },
                                         )
                                     }
-                                    TextButton(onClick = { showNewModel = true }) { Text("手动添加") }
-                                }
-                                fetchError?.let {
-                                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                        }
-                        if (displayModels.isEmpty()) {
-                            item(key = "models_empty") {
-                                Text(
-                                    if (scopeKeyId == null)
-                                        "尚未添加模型：可通过「获取列表」拉取 /models，或手动添加"
-                                    else "该密钥下还没有模型，点「获取列表」为它拉取并绑定模型",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            item(key = "models_heading") {
+                                SectionHeading("模型（${displayModels.size}）", Modifier.padding(horizontal = 16.dp))
+                            }
+                            if (displayModels.isEmpty()) {
+                                item(key = "models_empty") {
+                                    GroupedSection {
+                                        Text(
+                                            if (scopeKeyId == null) "尚未添加模型" else "该密钥下尚未添加模型",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(16.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            itemsIndexed(displayModels, key = { _, model -> model.id }) { index, m ->
+                                val previousId = displayModels.getOrNull(index - 1)?.id
+                                val nextId = displayModels.getOrNull(index + 1)?.id
+                                ModelRowCard(
+                                    model = m,
+                                    reorderState = reorderState,
+                                    modifier = Modifier.animateItem(),
+                                    isOpen = openSwipeModelId == m.id,
+                                    onOpenChange = { opened -> openSwipeModelId = if (opened) m.id else null },
+                                    onToggle = { nv ->
+                                        scope.launch { app.database.modelDao().update(m.copy(enabled = nv)) }
+                                    },
+                                    onEdit = { editModel = m },
+                                    onDelete = { scope.launch { app.database.modelDao().delete(m) } },
+                                    onMoveUp = previousId?.let { target -> { moveModel(m.id, target) } },
+                                    onMoveDown = nextId?.let { target -> { moveModel(m.id, target) } },
                                 )
                             }
-                        }
-                        items(displayModels, key = { it.id }) { m ->
-                            ModelRowCard(
-                                model = m,
-                                reorderState = reorderState,
-                                modifier = Modifier.animateItem(),
-                                isOpen = openSwipeModelId == m.id,
-                                onOpenChange = { opened -> openSwipeModelId = if (opened) m.id else null },
-                                onToggle = { nv ->
-                                    scope.launch { app.database.modelDao().update(m.copy(enabled = nv)) }
-                                },
-                                onEdit = { editModel = m },
-                                onDelete = { scope.launch { app.database.modelDao().delete(m) } },
-                            )
                         }
                     }
                 }
@@ -648,7 +632,7 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
         )
     }
     deleteKeyTarget?.let { k ->
-        ConfirmDialog(
+        ProviderDeleteDialog(
             title = "删除 Key",
             text = "确定删除 API Key「${k.alias}」？该密钥下绑定的 ${models.count { it.apiKeyId == k.id }} 个模型也会一并删除。",
             onDismiss = { deleteKeyTarget = null },
@@ -665,7 +649,7 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
         )
     }
     if (showDeleteProvider) {
-        ConfirmDialog(
+        ProviderDeleteDialog(
             title = "删除厂商",
             text = "确定删除厂商「${p.alias}」？其 API Key 与模型配置将一并删除。",
             onDismiss = { showDeleteProvider = false },
@@ -765,16 +749,42 @@ private fun copyApiKey(context: Context, key: String) {
 }
 
 @Composable
-private fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+private fun ProviderValueRow(
+    title: String,
+    value: String,
+    action: String,
+    mono: Boolean = false,
+    edit: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = UiMetrics.touchTarget)
+            .clickable(role = Role.Button, onClickLabel = action, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = if (mono) MonoFont else null,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            if (edit) Icons.Filled.Edit else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
-/**
- * 模型行卡片：向左滑动露出红色删除按钮，点按钮直接删除（无确认弹窗）。
- * 侧滑容器统一走 [SwipeRevealActions]（单行互斥与滚动收回由外部状态保证）。
- */
+/** 保留侧滑删除与长按拖动，更多操作菜单也提供删除和排序入口。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModelRowCard(
     model: ModelEntity,
@@ -785,7 +795,11 @@ private fun ModelRowCard(
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?,
 ) {
+    val title = model.alias?.takeIf { it.isNotBlank() } ?: model.ref
+    var menuExpanded by remember { mutableStateOf(false) }
     SwipeRevealActions(
         actions = listOf(
             SwipeAction(
@@ -798,58 +812,92 @@ private fun ModelRowCard(
         ),
         isOpen = isOpen,
         onOpenChange = onOpenChange,
-        modifier = modifier.reorderDragged(reorderState, model.id),
+        modifier = modifier.fillMaxWidth().reorderDragged(reorderState, model.id),
     ) {
-        Card {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+        GroupedSection {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                if (model.alias?.isNotBlank() == true || model.ref != model.name) {
                     Text(
-                        model.alias?.takeIf { it.isNotBlank() } ?: model.ref,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        modifier = Modifier.basicMarquee(),
+                        if (model.ref != model.name) "${model.name} · ${model.ref}" else model.name,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = MonoFont,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    // 第二行显示上游模型 id；有区分名时一并展示，避免两条同名模型看起来一样
-                    if (model.alias?.isNotBlank() == true || model.ref != model.name) {
-                        Text(
-                            if (model.ref != model.name) "${model.name}  ·  ${model.ref}" else model.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            modifier = Modifier.basicMarquee(),
-                        )
-                    }
-                    ModelBadgesRow(model, Modifier.padding(top = 2.dp))
-                    paramsSummary(model)?.let {
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
-                Switch(checked = model.enabled, onCheckedChange = onToggle)
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Filled.Edit, contentDescription = "编辑模型", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                ModelBadgesRow(model, Modifier.padding(top = 2.dp))
+                paramsSummary(model)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                // 长按拖动排序手柄
-                Icon(
-                    Icons.Filled.DragIndicator,
-                    contentDescription = "长按拖动排序",
-                    tint = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.reorderHandle(reorderState, model.id),
+            }
+            GroupDivider()
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Switch(
+                    checked = model.enabled,
+                    onCheckedChange = onToggle,
+                    modifier = Modifier.semantics { contentDescription = "启用模型 $title" },
                 )
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, contentDescription = "编辑模型 $title")
+                }
+                Box(
+                    modifier = Modifier.size(UiMetrics.touchTarget).reorderHandle(reorderState, model.id),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.DragIndicator, contentDescription = "长按拖动模型 $title 排序")
+                }
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "模型 $title 的更多操作")
+                    }
+                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = { Text("上移") },
+                            enabled = onMoveUp != null,
+                            onClick = {
+                                menuExpanded = false
+                                onMoveUp?.invoke()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("下移") },
+                            enabled = onMoveDown != null,
+                            onClick = {
+                                menuExpanded = false
+                                onMoveDown?.invoke()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("删除模型", color = MaterialTheme.colorScheme.error) },
+                            onClick = {
+                                menuExpanded = false
+                                if (isOpen) onOpenChange(false)
+                                onDelete()
+                            },
+                        )
+                    }
+                }
             }
         }
     }
 }
 
+@Composable
+private fun ProviderDeleteDialog(title: String, text: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    HigAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { PageTitle(title) },
+        text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("删除", color = MaterialTheme.colorScheme.error) } },
+    )
+}
 @Composable
 private fun AddKeyDialog(
     onDismiss: () -> Unit,
@@ -858,7 +906,7 @@ private fun AddKeyDialog(
     var alias by remember { mutableStateOf("") }
     var key by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
+    HigAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = {
@@ -867,9 +915,9 @@ private fun AddKeyDialog(
             }) { Text("添加") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-        title = { Text("添加 API Key") },
+        title = { PageTitle("添加 API Key") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = alias,
                     onValueChange = { alias = it },
@@ -890,6 +938,7 @@ private fun AddKeyDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FetchModelsDialog(
     fetched: List<RemoteModel>,
@@ -932,94 +981,97 @@ private fun FetchModelsDialog(
     val refConflict = finalRefs.values.any { it in takenRefs } ||
         finalRefs.values.groupingBy { it }.eachCount().any { it.value > 1 }
     val canConfirm = selectedNew.isNotEmpty() && !refConflict
-    AlertDialog(
+    HigAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = { onConfirm(selectedNew, finalRefs) }, enabled = canConfirm) {
                 Text("添加所选")
             }
         },
-        dismissButton = {
-            Row {
-                TextButton(onClick = {
-                    checked = checked + selectable.associate { it.id to !allNewSelected }
-                }) { Text(if (allNewSelected) "全不选新模型" else "全选新模型") }
-                TextButton(onClick = onDismiss) { Text("取消") }
-            }
-        },
-        title = { Text("选择模型（${fetched.size}）· 绑定到「$effectiveKeyAlias」") },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        title = { PageTitle("选择模型（${fetched.size}）") },
         text = {
-            Column {
-                Text(
-                    "同密钥下已添加的模型不可重复勾选；与其它密钥下同名模型冲突时会要求填写区分名（上游模型 id 不变）。",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (refConflict) {
-                    Text(
-                        "存在重名或已占用的区分名，请修改后再添加",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                OutlinedTextField(
-                    value = filter,
-                    onValueChange = { filter = it },
-                    placeholder = { Text("搜索模型") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 6.dp),
-                )
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.height(360.dp)) {
-                    items(shown, key = { it.id }) { rm ->
-                        val isExisting = rm.id in existingNames
-                        val needsRef = rm.id in takenRefs && !isExisting
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = isExisting || (checked[rm.id] ?: false),
-                                onCheckedChange = { if (!isExisting) checked = checked + (rm.id to it) },
-                                enabled = !isExisting,
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("绑定到「$effectiveKeyAlias」", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "同密钥下已添加的模型不可重复勾选；与其它密钥下同名模型冲突时会要求填写区分名（上游模型 id 不变）。",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (refConflict) {
+                            Text(
+                                "存在重名或已占用的区分名，请修改后再添加",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                             )
-                            Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-                                Text(
-                                    rm.id + if (isExisting) "（当前密钥已添加）" else "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
+                        }
+                        OutlinedTextField(
+                            value = filter,
+                            onValueChange = { filter = it },
+                            label = { Text("搜索模型") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TextButton(
+                            onClick = { checked = checked + selectable.associate { it.id to !allNewSelected } },
+                            modifier = Modifier.heightIn(min = UiMetrics.touchTarget),
+                        ) {
+                            Text(if (allNewSelected) "全不选新模型" else "全选新模型")
+                        }
+                    }
+                }
+                items(shown, key = { it.id }) { rm ->
+                    val isExisting = rm.id in existingNames
+                    val needsRef = rm.id in takenRefs && !isExisting
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = isExisting || (checked[rm.id] ?: false),
+                            onCheckedChange = { if (!isExisting) checked = checked + (rm.id to it) },
+                            enabled = !isExisting,
+                            modifier = Modifier.semantics { contentDescription = rm.id },
+                        )
+                        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                            Text(
+                                rm.id + if (isExisting) "（当前密钥已添加）" else "",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(top = 4.dp),
+                            ) {
+                                ModalityTag(typeLabel(rm.type), color = MaterialTheme.colorScheme.primaryContainer)
+                                if (rm.tools) ModalityTag("工具", color = MaterialTheme.colorScheme.tertiaryContainer)
+                                if (rm.reasoning) ModalityTag("推理", color = MaterialTheme.colorScheme.tertiaryContainer)
+                                val ins = buildList {
+                                    if (rm.inputText) add("文")
+                                    if (rm.inputImage) add("图")
+                                    if (rm.inputVideo) add("视")
+                                }
+                                val outs = buildList {
+                                    if (rm.outputText) add("文")
+                                    if (rm.outputImage) add("图")
+                                    if (rm.outputVideo) add("视")
+                                }
+                                ModalityTag("入${ins.joinToString("")}")
+                                ModalityTag("出${outs.joinToString("")}")
+                            }
+                            if (needsRef && (checked[rm.id] ?: false)) {
+                                OutlinedTextField(
+                                    value = refInputs[rm.id].orEmpty(),
+                                    onValueChange = { refInputs = refInputs + (rm.id to it) },
+                                    label = { Text("区分名（与其它密钥同名）") },
+                                    supportingText = { Text("会话/网关引用名，不能与已有名称重复；上游请求仍用 ${rm.id}") },
+                                    singleLine = true,
+                                    isError = refOf(rm) in takenRefs,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                                 )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.padding(top = 2.dp),
-                                ) {
-                                    ModalityTag(typeLabel(rm.type), color = MaterialTheme.colorScheme.primaryContainer)
-                                    if (rm.tools) ModalityTag("工具", color = MaterialTheme.colorScheme.tertiaryContainer)
-                                    if (rm.reasoning) ModalityTag("推理", color = MaterialTheme.colorScheme.tertiaryContainer)
-                                    val ins = buildList {
-                                        if (rm.inputText) add("文")
-                                        if (rm.inputImage) add("图")
-                                        if (rm.inputVideo) add("视")
-                                    }
-                                    val outs = buildList {
-                                        if (rm.outputText) add("文")
-                                        if (rm.outputImage) add("图")
-                                        if (rm.outputVideo) add("视")
-                                    }
-                                    ModalityTag("入${ins.joinToString("")}")
-                                    ModalityTag("出${outs.joinToString("")}")
-                                }
-                                if (needsRef && (checked[rm.id] ?: false)) {
-                                    OutlinedTextField(
-                                        value = refInputs[rm.id].orEmpty(),
-                                        onValueChange = { refInputs = refInputs + (rm.id to it) },
-                                        label = { Text("区分名（与其它密钥同名）") },
-                                        supportingText = { Text("会话/网关引用名，不能与已有名称重复；上游请求仍用 ${rm.id}") },
-                                        singleLine = true,
-                                        isError = refOf(rm) in takenRefs,
-                                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                    )
-                                }
                             }
                         }
                     }

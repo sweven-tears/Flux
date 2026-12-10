@@ -1,34 +1,38 @@
 package cn.luoluna.sweven.ai.ui.chat
 
-import cn.luoluna.sweven.ai.data.db.ref
-
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,12 +41,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cn.luoluna.sweven.ai.data.db.ModelEntity
 import cn.luoluna.sweven.ai.data.db.SmartRouteGroupEntity
+import cn.luoluna.sweven.ai.data.db.ref
 import cn.luoluna.sweven.ai.data.repo.SmartAggregateCapability
 import cn.luoluna.sweven.ai.data.repo.SmartAi
+import cn.luoluna.sweven.ai.ui.common.HigBottomSheet
 import cn.luoluna.sweven.ai.ui.common.ModelBadgesRow
+import cn.luoluna.sweven.ai.ui.common.PageTitle
+import cn.luoluna.sweven.ai.ui.common.SectionHeading
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.common.paramsSummary
 
 /** 模型类型筛选：输入或输出任一命中即算——能看图的、能产图的都归「图像」档 */
@@ -108,8 +121,7 @@ fun ModelPickerSheet(
     selectedGroupKey: String? = null,
     onSelectGroup: (SmartRouteGroupEntity) -> Unit = {},
 ) {
-    // 当前模型所属厂商：打开选择器时直接按它筛选（芯片同时处于选中态）。
-    // 只把芯片滚到最左端不够——列表里其它厂商的模型仍然混在一起，等于没选中厂商
+    // 打开时按当前模型所属厂商筛选。
     val currentAlias = remember(models, selectedProviderId, selectedModelName) {
         models.firstOrNull {
             it.provider.id == selectedProviderId && it.model.ref == selectedModelName
@@ -117,7 +129,6 @@ fun ModelPickerSheet(
     }
     var typeFilter by remember { mutableStateOf(TypeFilter.ALL) }
     var providerFilter by remember { mutableStateOf(currentAlias) }
-    // 厂商 chip 只列在当前类型筛选下仍有模型的厂商——筛出的结果里没有模型的厂商不出现
     val providerAliases = remember(models, typeFilter) {
         buildList {
             models.forEach { m ->
@@ -125,14 +136,12 @@ fun ModelPickerSheet(
             }
         }
     }
-    // 切换类型后原选中的厂商已无模型：回到「全部厂商」，避免只剩空列表
     LaunchedEffect(providerAliases) {
         if (providerFilter != null && providerFilter !in providerAliases) providerFilter = null
     }
     val filtered = models.filter { m ->
         typeFilter.matches(m.model) && (providerFilter == null || m.provider.alias == providerFilter)
     }
-    // 分组：类型筛选按「成员交集」声明能力过滤（无能力项时不占位），筛厂商时整个分组区隐藏
     val visibleGroups = routeGroups.filter { typeFilter.matches(it.capability) }
     val showRouteGroups = visibleGroups.isNotEmpty() && providerFilter == null
     val rows = remember(filtered) {
@@ -144,7 +153,6 @@ fun ModelPickerSheet(
             }
         }
     }
-    // 打开时把「当前已选模型」顶到列表最上面；它前面还有聚合路由与路由分组条目，需要加偏移
     val selectedRowIndex = remember(rows, selectedProviderId, selectedModelName) {
         rows.indexOfFirst {
             it.item.provider.id == selectedProviderId && it.item.model.ref == selectedModelName
@@ -152,7 +160,7 @@ fun ModelPickerSheet(
     }
     val headerCount = (if (smartAiAvailable) 1 else 0) + (if (showRouteGroups) visibleGroups.size else 0)
     val listState = rememberLazyListState()
-    // 只定位一次：之后用户切换类型/厂商筛选时不再强行跳回（避免抢滚动）
+    // 只定位一次，之后切换筛选时保留用户的滚动控制。
     var located by remember { mutableStateOf(false) }
     LaunchedEffect(selectedRowIndex, headerCount) {
         if (!located && selectedRowIndex >= 0) {
@@ -161,107 +169,82 @@ fun ModelPickerSheet(
         }
     }
 
-    // 点击 tab 直接整屏展开（skipPartiallyExpanded），列表才能内部滚动、把当前模型顶到顶部
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(),
-        ) {
-        Column(Modifier.padding(horizontal = 16.dp)) {
-            Text("选择模型", style = MaterialTheme.typography.titleMedium)
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(vertical = 8.dp),
+    HigBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.padding(horizontal = UiMetrics.pagePadding),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                TypeFilter.entries.forEach { f ->
-                    FilterChip(
-                        selected = typeFilter == f,
-                        onClick = { typeFilter = f },
-                        label = { Text(f.label) },
-                    )
-                }
+                PageTitle("选择模型")
+                ModelTypeSelector(typeFilter, onSelect = { typeFilter = it })
             }
             if (providerAliases.size > 1) {
-                // 厂商快速定位：单选过滤，点「全部」恢复完整列表；
-                // 打开时把当前模型所属厂商的 chip 顶到最左侧，省得横向翻找
                 val selectedChipIndex = providerAliases.indexOf(currentAlias)
                 val chipState = rememberLazyListState(
                     initialFirstVisibleItemIndex = (selectedChipIndex + 1).coerceAtLeast(0),
                 )
                 LazyRow(
                     state = chipState,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).selectableGroup(),
+                    contentPadding = PaddingValues(horizontal = UiMetrics.pagePadding),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp),
                 ) {
                     item(key = "all_providers") {
-                        FilterChip(
-                            selected = providerFilter == null,
-                            onClick = { providerFilter = null },
-                            label = { Text("全部厂商") },
-                        )
+                        ProviderOption("全部厂商", providerFilter == null) { providerFilter = null }
                     }
-                    itemsIndexed(providerAliases, key = { _, alias -> alias }) { _, alias ->
-                        FilterChip(
-                            selected = providerFilter == alias,
-                            onClick = { providerFilter = if (providerFilter == alias) null else alias },
-                            label = { Text(alias, maxLines = 1) },
-                        )
+                    items(providerAliases, key = { "provider_$it" }) { alias ->
+                        ProviderOption(alias, providerFilter == alias) {
+                            providerFilter = if (providerFilter == alias) null else alias
+                        }
                     }
                 }
             }
-        }
-        if (rows.isEmpty() && !showRouteGroups) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    "暂无可用模型",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "先到「厂商」页添加厂商并选择模型",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                )
-                TextButton(onClick = { onDismiss(); onGoProviders() }) { Text("去添加") }
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(bottom = 24.dp),
-            ) {
-                // 聚合路由，固定置顶（不参与类型筛选：它的能力是全模型并集，几乎总能匹配）
-                if (smartAiAvailable) {
-                    item(key = "smart_ai") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectSmartAi() }
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            RadioButton(selected = smartAiSelected, onClick = onSelectSmartAi)
-                            Icon(
-                                Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(end = 8.dp),
-                            )
-                            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                                Text(SmartAi.MODEL_NAME, style = MaterialTheme.typography.bodyMedium)
-                                Text(
+            if (rows.isEmpty() && !showRouteGroups) {
+                Column(
+                    Modifier.fillMaxWidth().padding(UiMetrics.pagePadding),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("暂无可用模型", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "先到「厂商」页添加厂商并选择模型",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            onGoProviders()
+                        },
+                        modifier = Modifier.heightIn(min = UiMetrics.touchTarget),
+                    ) { Text("去添加", style = MaterialTheme.typography.bodyLarge) }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().weight(1f).selectableGroup(),
+                    contentPadding = PaddingValues(
+                        start = UiMetrics.pagePadding,
+                        top = 16.dp,
+                        end = UiMetrics.pagePadding,
+                        bottom = UiMetrics.sectionSpacing,
+                    ),
+                ) {
+                    // 聚合路由固定置顶，不参与类型筛选。
+                    if (smartAiAvailable) {
+                        item(key = "smart_ai") {
+                            SectionHeading("智能路由", Modifier.padding(start = 16.dp, bottom = 8.dp))
+                            ModelSelectionRow(
+                                title = SmartAi.MODEL_NAME,
+                                selected = smartAiSelected,
+                                first = true,
+                                last = !showRouteGroups,
+                                icon = Icons.Filled.AutoAwesome,
+                                onClick = onSelectSmartAi,
+                            ) {
+                                ModelSelectionDetail(
                                     buildList {
                                         add("全部模型聚合 · 按请求择优选发")
                                         smartAiCapabilitySummary(smartAiCapability)
@@ -269,109 +252,169 @@ fun ModelPickerSheet(
                                             ?.let { add(it) }
                                         add("失败自动切换候选")
                                     }.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        HorizontalDivider(Modifier.padding(top = 8.dp))
                     }
-                }
-                // 路由分组（flux-<groupKey>）：同族模型聚合，组内自动切换
-                if (showRouteGroups) visibleGroups.forEach { entry ->
-                    val group = entry.group
-                    item(key = "route_group_${group.id}") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectGroup(group) }
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            RadioButton(
-                                selected = group.groupKey == selectedGroupKey,
-                                onClick = { onSelectGroup(group) },
-                            )
-                            Icon(
-                                Icons.Filled.Hub,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(end = 8.dp),
-                            )
-                            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                                Text(
-                                    group.routeName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    modifier = Modifier.basicMarquee(),
-                                )
-                                Text(
-                                    "路由分组 · 同族模型跨厂商自动切换",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                    if (showRouteGroups) {
+                        itemsIndexed(visibleGroups, key = { _, entry -> "route_group_${entry.group.id}" }) { index, entry ->
+                            val first = index == 0 && !smartAiAvailable
+                            if (first) {
+                                SectionHeading("智能路由", Modifier.padding(start = 16.dp, bottom = 8.dp))
+                            }
+                            ModelSelectionRow(
+                                title = entry.group.routeName,
+                                selected = entry.group.groupKey == selectedGroupKey,
+                                first = first,
+                                last = index == visibleGroups.lastIndex,
+                                icon = Icons.Filled.Hub,
+                                onClick = { onSelectGroup(entry.group) },
+                            ) {
+                                ModelSelectionDetail("路由分组 · 同族模型跨厂商自动切换")
                             }
                         }
-                        HorizontalDivider(Modifier.padding(top = 8.dp))
                     }
-                }
-                items(rows, key = { it.item.model.id }) { row ->
-                    if (row.showHeader) {
-                        if (rows.indexOf(row) != 0) HorizontalDivider(Modifier.padding(top = 8.dp))
-                        Text(
-                            row.item.provider.alias,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp),
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(row.item) }
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        RadioButton(
-                            selected = row.item.provider.id == selectedProviderId &&
-                                row.item.model.ref == selectedModelName,
-                            onClick = { onSelect(row.item) },
-                        )
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .widthIn(max = 320.dp)
-                                .padding(vertical = 6.dp)
+                    itemsIndexed(rows, key = { _, row -> row.item.model.id }) { index, row ->
+                        val item = row.item
+                        if (row.showHeader) {
+                            val hasPreviousGroup = index != 0 || smartAiAvailable || showRouteGroups
+                            SectionHeading(
+                                item.provider.alias,
+                                Modifier.padding(
+                                    start = 16.dp,
+                                    top = if (hasPreviousGroup) UiMetrics.sectionSpacing else 0.dp,
+                                    bottom = 8.dp,
+                                ),
+                            )
+                        }
+                        ModelSelectionRow(
+                            title = item.displayId + if (item.enabled) "" else "（已禁用）",
+                            selected = item.provider.id == selectedProviderId && item.model.ref == selectedModelName,
+                            first = row.showHeader,
+                            last = rows.getOrNull(index + 1)?.showHeader != false,
+                            onClick = { onSelect(item) },
                         ) {
-                                Text(
-                                    row.item.displayId + if (row.item.enabled) "" else "（已禁用）",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    modifier = Modifier.basicMarquee(),
-                                )
-                            if (row.item.model.alias?.isNotBlank() == true) {
-                                    Text(
-                                        row.item.aggregateId,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        modifier = Modifier.basicMarquee(),
-                                    )
+                            if (item.model.alias?.isNotBlank() == true) {
+                                ModelSelectionDetail(item.aggregateId, modifier = Modifier.basicMarquee(), maxLines = 1)
                             }
-                            ModelBadgesRow(row.item.model, Modifier.padding(top = 2.dp))
-                            paramsSummary(row.item.model)?.let {
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
+                            ModelBadgesRow(item.model)
+                            paramsSummary(item.model)?.let {
+                                ModelSelectionDetail(it, modifier = Modifier.basicMarquee(), maxLines = 1)
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ModelTypeSelector(selected: TypeFilter, onSelect: (TypeFilter) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+            .padding(4.dp)
+            .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TypeFilter.entries.forEach { filter ->
+            val active = filter == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = UiMetrics.touchTarget)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(
+                        if (active) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
+                    )
+                    .selectable(selected = active, role = Role.Tab, onClick = { onSelect(filter) })
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    filter.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun ProviderOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .sizeIn(minWidth = UiMetrics.touchTarget, minHeight = UiMetrics.touchTarget)
+            .clip(MaterialTheme.shapes.small)
+            .background(
+                if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ModelSelectionRow(
+    title: String,
+    selected: Boolean,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    details: @Composable ColumnScope.() -> Unit,
+) {
+    val topRadius = if (first) 16.dp else 0.dp
+    val bottomRadius = if (last) 16.dp else 0.dp
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topRadius, topRadius, bottomRadius, bottomRadius))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = UiMetrics.touchTarget)
+                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, modifier = Modifier.basicMarquee())
+                details()
+            }
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+                if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+        if (!last) {
+            HorizontalDivider(Modifier.padding(start = if (icon == null) 16.dp else 52.dp))
+        }
+    }
+}
+
+@Composable
+private fun ModelSelectionDetail(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) {
+    Text(
+        text,
+        modifier = modifier,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = maxLines,
+    )
 }

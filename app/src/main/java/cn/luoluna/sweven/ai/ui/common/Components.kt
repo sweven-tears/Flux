@@ -3,11 +3,14 @@ package cn.luoluna.sweven.ai.ui.common
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -15,9 +18,63 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import cn.luoluna.sweven.ai.data.db.ModelEntity
+
+object UiMetrics {
+    val pagePadding = 20.dp
+    val contentWidth = 720.dp
+    val sectionSpacing = 24.dp
+    val touchTarget = 48.dp
+}
+
+@Composable
+fun SectionHeading(title: String, modifier: Modifier = Modifier) {
+    Text(
+        text = title,
+        modifier = modifier.semantics { heading() },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.titleSmall,
+    )
+}
+
+@Composable
+fun GroupedSection(
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    footer: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (title != null) SectionHeading(title, Modifier.padding(horizontal = 16.dp))
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Column(content = content)
+        }
+        if (footer != null) {
+            Text(
+                text = footer,
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+fun GroupDivider(indented: Boolean = true) {
+    HorizontalDivider(
+        modifier = if (indented) Modifier.padding(start = 16.dp) else Modifier,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
+}
 
 object ModalityLabel {
     const val TEXT = "文本"
@@ -50,14 +107,18 @@ fun paramsSummary(m: ModelEntity): String? = buildList {
 fun ModalityTag(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.secondaryContainer) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(8.dp),
         color = color,
+        contentColor = when (color) {
+            MaterialTheme.colorScheme.primaryContainer -> MaterialTheme.colorScheme.onPrimaryContainer
+            MaterialTheme.colorScheme.tertiaryContainer -> MaterialTheme.colorScheme.onTertiaryContainer
+            else -> MaterialTheme.colorScheme.onSecondaryContainer
+        },
     ) {
         Text(
             text,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
     }
 }
@@ -74,10 +135,14 @@ fun capabilityTags(m: ModelEntity): List<String> = buildList {
 }
 
 /** 模型的类型/模态/能力徽标（两行紧凑展示） */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModelBadgesRow(m: ModelEntity, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             ModalityTag(typeLabel(m.type), color = MaterialTheme.colorScheme.primaryContainer)
             capabilityTags(m).forEach {
                 ModalityTag(it, color = MaterialTheme.colorScheme.tertiaryContainer)
@@ -86,10 +151,13 @@ fun ModelBadgesRow(m: ModelEntity, modifier: Modifier = Modifier) {
                 ModalityTag("内置工具", color = MaterialTheme.colorScheme.tertiaryContainer)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text("入", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             inputTags(m).forEach { ModalityTag(it) }
-            Text("出", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
+            Text("出", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             outputTags(m).forEach { ModalityTag(it, color = MaterialTheme.colorScheme.secondaryContainer) }
         }
     }
@@ -102,8 +170,13 @@ fun SectionCard(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(modifier = modifier) {
-        Column(Modifier.padding(16.dp)) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = 1.dp,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 actions()

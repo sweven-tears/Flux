@@ -1,18 +1,37 @@
 package cn.luoluna.sweven.ai.ui.navigation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,7 +44,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -37,9 +62,11 @@ import cn.luoluna.sweven.ai.ui.chat.ChatHistoryScreen
 import cn.luoluna.sweven.ai.ui.chat.ChatScreen
 import cn.luoluna.sweven.ai.ui.chat.FreeCopyScreen
 import cn.luoluna.sweven.ai.ui.chat.style.ChatStyleScreen
+import cn.luoluna.sweven.ai.ui.common.GroupDivider
 import cn.luoluna.sweven.ai.ui.common.InAppBrowserPayload
 import cn.luoluna.sweven.ai.ui.common.InAppBrowserScreen
 import cn.luoluna.sweven.ai.ui.common.LocalInAppBrowser
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.lan.AuthDevicesScreen
 import cn.luoluna.sweven.ai.ui.lan.LanScreen
 import cn.luoluna.sweven.ai.ui.lan.ModelAbnormalScreen
@@ -84,6 +111,55 @@ object Routes {
 
 private val TOP_ROUTES = setOf(Routes.CHAT, Routes.PROVIDERS, Routes.LAN)
 
+@Composable
+private fun PrimaryTabs(currentRoute: String?, onSelect: (String) -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            GroupDivider(indented = false)
+            Row(
+                Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .widthIn(max = UiMetrics.contentWidth)
+                    .fillMaxWidth()
+                    .selectableGroup(),
+            ) {
+                PrimaryTab("聊天", Icons.AutoMirrored.Outlined.Chat, currentRoute == Routes.CHAT) { onSelect(Routes.CHAT) }
+                PrimaryTab("厂商", Icons.Outlined.Dns, currentRoute == Routes.PROVIDERS) { onSelect(Routes.PROVIDERS) }
+                PrimaryTab("局域网", Icons.Outlined.Wifi, currentRoute == Routes.LAN) { onSelect(Routes.LAN) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.PrimaryTab(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val tint = if (selected) colors.primary else colors.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 56.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        val indicator = if (selected) Modifier.background(colors.primaryContainer, CircleShape) else Modifier
+        Box(Modifier.size(width = 42.dp, height = 26.dp).then(indicator), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(21.dp))
+        }
+        Text(
+            label,
+            color = tint,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PhoneRouterApp(
     openLanTick: Int,
@@ -149,39 +225,18 @@ fun PhoneRouterApp(
 
     CompositionLocalProvider(LocalInAppBrowser provides openInAppBrowser) {
         Scaffold(
-            // 顶栏 insets 由各页面自己的 Scaffold/TopAppBar 处理，外层不再叠加，避免顶部双重空白；
-            // bottom union ime 覆盖无 bottomBar 的路由（设置/添加厂商等）键盘弹出时内容贴键盘顶
+            containerColor = MaterialTheme.colorScheme.background,
             contentWindowInsets = WindowInsets(0, 0, 0, 0).union(WindowInsets.ime),
             bottomBar = {
-                if (currentRoute in TOP_ROUTES) {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.CHAT,
-                            onClick = { gotoTab(Routes.CHAT) },
-                            icon = { Icon(Icons.Filled.Face, contentDescription = null) },
-                            label = { Text("聊天") },
-                        )
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.PROVIDERS,
-                            onClick = { gotoTab(Routes.PROVIDERS) },
-                            icon = { Icon(Icons.Filled.Build, contentDescription = null) },
-                            label = { Text("厂商") },
-                        )
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.LAN,
-                            onClick = { gotoTab(Routes.LAN) },
-                            icon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                            label = { Text("局域网") },
-                        )
-                    }
+                if (currentRoute in TOP_ROUTES && !WindowInsets.isImeVisible) {
+                    PrimaryTabs(currentRoute, ::gotoTab)
                 }
             }
         ) { padding ->
             NavHost(
                 navController = navController,
                 startDestination = Routes.CHAT,
-                // padding 后消费已用掉的 insets：下游 imePadding 自动扣除 bottomBar 部分，
-                // 键盘弹出时输入面板精确贴键盘顶（否则 bottomBar 高度成为键盘上方空白）
+                // 外层负责页签或键盘的底部间距，各页面只处理剩余的系统边距。
                 modifier = Modifier
                     .padding(padding)
                     .consumeWindowInsets(padding),

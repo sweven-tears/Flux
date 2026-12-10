@@ -1,22 +1,27 @@
 package cn.luoluna.sweven.ai.ui.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +44,8 @@ import cn.luoluna.sweven.ai.App
 import cn.luoluna.sweven.ai.data.db.MessageEntity
 import cn.luoluna.sweven.ai.data.db.Role
 import cn.luoluna.sweven.ai.ui.common.FullPageScaffold
+import cn.luoluna.sweven.ai.ui.common.PageTitle
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 
 /**
  * 聊天记录页：把当前会话全部消息按对话顺序排成一列，每条只占一行摘要，点开才展开正文；
@@ -74,7 +81,7 @@ fun ChatHistoryScreen(conversationId: Long, onBack: () -> Unit) {
         onBack = onBack,
         title = {
             Column {
-                Text("聊天记录", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                PageTitle("聊天记录")
                 conversationTitle?.takeIf { it.isNotBlank() }?.let {
                     Text(
                         it,
@@ -87,55 +94,56 @@ fun ChatHistoryScreen(conversationId: Long, onBack: () -> Unit) {
             }
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding),
+        Box(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("搜索本会话消息…") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "清空搜索")
+            Column(Modifier.widthIn(max = UiMetrics.contentWidth).fillMaxSize()) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("搜索本会话消息…") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "清空搜索")
+                            }
                         }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            )
-            if (messages.isNotEmpty()) {
-                Text(
-                    if (keyword.isEmpty()) "共 ${messages.size} 条消息" else "命中 ${shown.size} 条",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, top = 2.dp, bottom = 4.dp),
+                    },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = UiMetrics.pagePadding, vertical = 8.dp),
                 )
-            }
-            HorizontalDivider()
-            when {
-                messages.isEmpty() -> CenterHint("这个会话还没有消息")
-                shown.isEmpty() -> CenterHint("没有匹配的消息")
-                else -> LazyColumn(Modifier.fillMaxSize()) {
-                    items(shown, key = { it.id }) { message ->
-                        HistoryRow(
-                            message = message,
-                            expanded = message.id == expandedId,
-                            userName = userName,
-                            userAvatar = userAvatar,
-                            onToggle = {
-                                expandedId = if (expandedId == message.id) null else message.id
-                            },
-                        )
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        )
+                if (messages.isNotEmpty()) {
+                    Text(
+                        if (keyword.isEmpty()) "共 ${messages.size} 条消息" else "命中 ${shown.size} 条",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = UiMetrics.pagePadding, vertical = 4.dp),
+                    )
+                }
+                when {
+                    messages.isEmpty() -> CenterHint("这个会话还没有消息")
+                    shown.isEmpty() -> CenterHint("没有匹配的消息")
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(horizontal = UiMetrics.pagePadding, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(shown, key = { it.id }) { message ->
+                            HistoryRow(
+                                message = message,
+                                expanded = message.id == expandedId,
+                                userName = userName,
+                                userAvatar = userAvatar,
+                                onToggle = {
+                                    expandedId = if (expandedId == message.id) null else message.id
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -170,8 +178,11 @@ private fun HistoryRow(
         verticalAlignment = Alignment.Top,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .heightIn(min = UiMetrics.touchTarget)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClickLabel = if (expanded) "收起正文" else "展开正文", onClick = onToggle)
+            .padding(16.dp),
     ) {
         if (isUser) {
             UserAvatar(name = userName, avatarDataUrl = userAvatar, size = 28.dp)
@@ -213,7 +224,7 @@ private fun HistoryRow(
         }
         Icon(
             if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-            contentDescription = if (expanded) "收起" else "展开",
+            contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .padding(start = 4.dp)

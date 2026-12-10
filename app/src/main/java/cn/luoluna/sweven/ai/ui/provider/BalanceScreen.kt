@@ -1,31 +1,30 @@
 package cn.luoluna.sweven.ai.ui.provider
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,16 +35,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.luoluna.sweven.ai.App
 import cn.luoluna.sweven.ai.data.db.ApiKeyEntity
 import cn.luoluna.sweven.ai.data.db.ProviderEntity
 import cn.luoluna.sweven.ai.ui.common.FullPageScaffold
+import cn.luoluna.sweven.ai.ui.common.GroupDivider
+import cn.luoluna.sweven.ai.ui.common.GroupedSection
 import cn.luoluna.sweven.ai.ui.common.MonoFont
-import cn.luoluna.sweven.ai.ui.common.SectionCard
+import cn.luoluna.sweven.ai.ui.common.SectionHeading
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.common.maskKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,7 +69,6 @@ private const val CONFIG_SAVE_DEBOUNCE_MS = 400L
  * 配置项（URL / Header / 结果 JSON 键）持久化在 [ProviderEntity] 上，
  * 支持 {{baseUrl}} 与 {{apiKey}} 变量；多密钥独立查询时每把密钥各查一次。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BalanceScreen(id: Long, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -78,8 +81,10 @@ fun BalanceScreen(id: Long, onBack: () -> Unit) {
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val p = provider ?: run {
-        Scaffold(topBar = { TopAppBar(title = { Text("账户余额") }) }) { pad ->
-            Column(Modifier.padding(pad).padding(32.dp)) { Text("加载中…") }
+        FullPageScaffold(title = "账户余额", onBack = onBack) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                Text("加载中…")
+            }
         }
         return
     }
@@ -138,45 +143,29 @@ fun BalanceScreen(id: Long, onBack: () -> Unit) {
     }
 
     FullPageScaffold(title = "账户余额", onBack = onBack) { padding ->
-        LazyColumn(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 24.dp),
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            item(key = "switches") {
-                SectionCard(title = "查询设置") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("获取账户余额", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "关闭后不展示查询结果，仅保留本页配置",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
+            LazyColumn(
+                modifier = Modifier.widthIn(max = UiMetrics.contentWidth).fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(UiMetrics.sectionSpacing),
+                contentPadding = PaddingValues(horizontal = UiMetrics.pagePadding, vertical = 16.dp),
+            ) {
+                item(key = "switches") {
+                    GroupedSection(title = "查询设置") {
+                        BalanceToggleRow(
+                            title = "获取账户余额",
+                            subtitle = "关闭后隐藏查询结果，已填写的配置会保留",
                             checked = p.balanceEnabled,
                             onCheckedChange = { on ->
                                 scope.launch { app.database.providerDao().update(p.copy(balanceEnabled = on)) }
                             },
                         )
-                    }
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("多密钥独立查询", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                if (p.balancePerKey)
-                                    "每把密钥各自查询，结果分别展示"
-                                else "只查询一次（使用当前默认密钥）",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
+                        GroupDivider()
+                        BalanceToggleRow(
+                            title = "多密钥独立查询",
+                            subtitle = if (p.balancePerKey) "分别查看每把密钥的余额" else "使用当前默认密钥查询",
                             checked = p.balancePerKey,
                             enabled = p.balanceEnabled,
                             onCheckedChange = { on ->
@@ -186,90 +175,76 @@ fun BalanceScreen(id: Long, onBack: () -> Unit) {
                         )
                     }
                 }
-            }
 
-            item(key = "config") {
-                SectionCard(title = "接口配置") {
-                    OutlinedTextField(
-                        value = urlText,
-                        onValueChange = { urlText = it },
-                        label = { Text("URL") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        "可用变量：{{baseUrl}}、{{apiKey}}；不以 http 开头时自动拼接 Base URL",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    HeaderEditor(headers = headers, onChange = { headers = it })
-                    OutlinedTextField(
-                        value = jsonKeyText,
-                        onValueChange = { jsonKeyText = it },
-                        label = { Text("结果 JSON 键") },
-                        placeholder = { Text("如 data.total_usage") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp),
-                    )
-                    Text(
-                        "点分路径，支持数组下标（如 data[0].balance）；留空则直接显示响应文本",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        TextButton(onClick = {
-                            urlText = ProviderEntity.DEFAULT_BALANCE_URL
-                            headers = parseBalanceHeaders(ProviderEntity.DEFAULT_BALANCE_HEADERS)
-                            jsonKeyText = ProviderEntity.DEFAULT_BALANCE_JSON_KEY
-                            results = emptyMap()
-                        }) { Text("重置为默认") }
-                    }
-                }
-            }
-
-            item(key = "results") {
-                SectionCard(
-                    title = "查询结果",
-                    actions = {
-                        TextButton(onClick = { refreshAll() }, enabled = p.balanceEnabled) { Text("全部刷新") }
-                    },
-                ) {
-                    if (!p.balanceEnabled) {
-                        Text(
-                            "「获取账户余额」已关闭，开启后可查询",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else if (keys.isEmpty()) {
-                        Text(
-                            "尚未配置 API Key，无法查询余额",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else if (p.balancePerKey) {
-                        keys.forEachIndexed { index, k ->
-                            if (index > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                item(key = "results") {
+                    GroupedSection(title = "查询结果") {
+                        if (!p.balanceEnabled || keys.isEmpty()) {
+                            Text(
+                                if (!p.balanceEnabled) "开启「获取账户余额」后可查询" else "尚未配置 API Key",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp),
+                            )
+                        } else if (p.balancePerKey) {
+                            keys.forEachIndexed { index, k ->
+                                if (index > 0) GroupDivider()
+                                BalanceResultRow(
+                                    title = k.alias,
+                                    subtitle = maskKey(k.key),
+                                    state = results[k.id],
+                                    onRefresh = { query(k) },
+                                )
+                            }
+                        } else {
                             BalanceResultRow(
-                                title = k.alias,
-                                subtitle = maskKey(k.key),
-                                state = results[k.id],
-                                onRefresh = { query(k) },
+                                title = "当前余额",
+                                subtitle = singleKey?.let { "使用密钥：${it.alias}" } ?: "使用默认密钥",
+                                state = results[null],
+                                onRefresh = { query(singleKey) },
                             )
                         }
-                    } else {
-                        BalanceResultRow(
-                            title = "当前余额",
-                            subtitle = singleKey?.let { "使用密钥：${it.alias}" } ?: "使用默认密钥",
-                            state = results[null],
-                            onRefresh = { query(singleKey) },
-                        )
+                        GroupDivider()
+                        TextButton(
+                            onClick = { refreshAll() },
+                            enabled = p.balanceEnabled,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = UiMetrics.touchTarget),
+                        ) { Text("全部刷新") }
+                    }
+                }
+
+                item(key = "config") {
+                    GroupedSection(title = "接口配置") {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(
+                                value = urlText,
+                                onValueChange = { urlText = it },
+                                label = { Text("URL") },
+                                supportingText = { Text("支持 {{baseUrl}} 和 {{apiKey}}。相对路径会追加到 Base URL。") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = jsonKeyText,
+                                onValueChange = { jsonKeyText = it },
+                                label = { Text("结果 JSON 键") },
+                                placeholder = { Text("如 data.total_usage") },
+                                supportingText = { Text("支持点分路径和数组下标，如 data[0].balance。留空时显示原始响应。") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        GroupDivider()
+                        HeaderEditor(headers = headers, onChange = { headers = it })
+                        GroupDivider()
+                        TextButton(
+                            onClick = {
+                                urlText = ProviderEntity.DEFAULT_BALANCE_URL
+                                headers = parseBalanceHeaders(ProviderEntity.DEFAULT_BALANCE_HEADERS)
+                                jsonKeyText = ProviderEntity.DEFAULT_BALANCE_JSON_KEY
+                                results = emptyMap()
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = UiMetrics.touchTarget),
+                        ) { Text("重置为默认") }
                     }
                 }
             }
@@ -277,7 +252,31 @@ fun BalanceScreen(id: Long, onBack: () -> Unit) {
     }
 }
 
-/** 单条余额结果行：标题 / 副标题 + 值 + 刷新按钮 */
+@Composable
+private fun BalanceToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = UiMetrics.touchTarget)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
 @Composable
 private fun BalanceResultRow(
     title: String,
@@ -285,37 +284,41 @@ private fun BalanceResultRow(
     state: BalanceState?,
     onRefresh: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = MonoFont,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box(Modifier.size(UiMetrics.touchTarget), contentAlignment = Alignment.Center) {
+                if (state is BalanceState.Loading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "刷新$title")
+                    }
+                }
+            }
+        }
+        Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             when (state) {
                 null -> Text(
                     "尚未查询",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 is BalanceState.Loading -> Text(
                     "查询中…",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 is BalanceState.Ok -> Text(
                     state.value,
                     style = MaterialTheme.typography.titleMedium,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = MonoFont,
                     color = MaterialTheme.colorScheme.primary,
                 )
                 is BalanceState.Err -> Text(
@@ -325,63 +328,50 @@ private fun BalanceResultRow(
                 )
             }
         }
-        if (state is BalanceState.Loading) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        } else {
-            IconButton(onClick = onRefresh) {
-                Icon(Icons.Filled.Refresh, contentDescription = "刷新余额")
-            }
-        }
     }
 }
 
-/** Header 编辑器：名称 / 值两列 + 删除，底部「添加 Header」 */
 @Composable
 private fun HeaderEditor(
     headers: List<Pair<String, String>>,
     onChange: (List<Pair<String, String>>) -> Unit,
 ) {
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        headers.forEachIndexed { index, (name, value) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { v ->
-                        onChange(headers.toMutableList().also { it[index] = v to value })
-                    },
-                    label = { Text("Header 名称") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedTextField(
-                    value = value,
-                    onValueChange = { v ->
-                        onChange(headers.toMutableList().also { it[index] = name to v })
-                    },
-                    label = { Text("Header 值") },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 8.dp),
-                )
-                IconButton(onClick = {
-                    onChange(headers.toMutableList().also { it.removeAt(index) })
-                }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "删除 Header")
-                }
-            }
-        }
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            TextButton(onClick = { onChange(headers + ("" to "")) }) { Text("＋ 添加 Header") }
-        }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeading("请求头")
         Text(
-            "变量：{{baseUrl}}、{{apiKey}}。API 密钥将随上述请求头发送到此 URL。",
-            style = MaterialTheme.typography.labelSmall,
+            "支持 {{baseUrl}} 和 {{apiKey}}。API 密钥会随使用它的请求头发送到查询 URL。",
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        headers.forEachIndexed { index, (name, value) ->
+            if (index > 0) GroupDivider(indented = false)
+            OutlinedTextField(
+                value = name,
+                onValueChange = { v ->
+                    onChange(headers.toMutableList().also { it[index] = v to value })
+                },
+                label = { Text("Header 名称") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = value,
+                onValueChange = { v ->
+                    onChange(headers.toMutableList().also { it[index] = name to v })
+                },
+                label = { Text("Header 值") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            TextButton(
+                onClick = { onChange(headers.toMutableList().also { it.removeAt(index) }) },
+                modifier = Modifier.align(Alignment.End).heightIn(min = UiMetrics.touchTarget),
+            ) { Text("删除 Header", color = MaterialTheme.colorScheme.error) }
+        }
+        TextButton(
+            onClick = { onChange(headers + ("" to "")) },
+            modifier = Modifier.heightIn(min = UiMetrics.touchTarget),
+        ) { Text("添加 Header") }
     }
 }
 

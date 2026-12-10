@@ -4,28 +4,33 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,19 +39,23 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.luoluna.sweven.ai.App
 import cn.luoluna.sweven.ai.data.db.ProviderEntity
-import cn.luoluna.sweven.ai.ui.common.ModalityTag
+import cn.luoluna.sweven.ai.ui.common.HigTopBar
+import cn.luoluna.sweven.ai.ui.common.PageTitle
 import cn.luoluna.sweven.ai.ui.common.ReorderState
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.common.rememberReorderState
 import cn.luoluna.sweven.ai.ui.common.reorderDragged
 import cn.luoluna.sweven.ai.ui.common.reorderHandle
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProviderListScreen(
     onAdd: () -> Unit,
@@ -80,9 +89,10 @@ fun ProviderListScreen(
     val enabledCount = models.filter { it.enabled }.groupingBy { it.providerId }.eachCount()
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("模型厂商") },
+            HigTopBar(
+                title = { PageTitle("模型厂商") },
                 actions = {
                     IconButton(onClick = onAdd) {
                         Icon(Icons.Filled.Add, contentDescription = "添加厂商")
@@ -91,43 +101,45 @@ fun ProviderListScreen(
             )
         },
     ) { padding ->
-        if (display.isEmpty()) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    Icons.Filled.Build,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    "还没有模型厂商",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Text(
-                    "添加预设厂商（填 API Key 即用）或自定义厂商，\n随后即可拉取模型列表并开始对话",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
-        } else {
+        Box(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                Modifier.widthIn(max = UiMetrics.contentWidth).fillMaxWidth(),
                 state = listState,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
+                contentPadding = PaddingValues(horizontal = UiMetrics.pagePadding, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (display.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = MaterialTheme.shapes.large,
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.primary,
+                            ) {
+                                Icon(Icons.Filled.Build, contentDescription = null, modifier = Modifier.padding(16.dp))
+                            }
+                            Text("还没有模型厂商", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                            Text(
+                                "添加预设厂商（填 API Key 即用）或自定义厂商，随后即可拉取模型列表并开始对话",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                            )
+                            Button(onClick = onAdd, modifier = Modifier.heightIn(min = UiMetrics.touchTarget)) {
+                                Text("添加厂商")
+                            }
+                        }
+                    }
+                }
                 items(display, key = { it.id }) { p ->
-                    ProviderCard(
+                    ProviderRow(
                         p = p,
                         count = modelCount[p.id] ?: 0,
                         enabled = enabledCount[p.id] ?: 0,
@@ -141,9 +153,9 @@ fun ProviderListScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProviderCard(
+private fun ProviderRow(
     p: ProviderEntity,
     count: Int,
     enabled: Int,
@@ -151,81 +163,86 @@ private fun ProviderCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Card(
+    Surface(
         onClick = onClick,
-        modifier = modifier
-            .reorderDragged(reorderState, p.id)
-            .alpha(if (p.enabled) 1f else 0.45f),
+        modifier = modifier.fillMaxWidth().reorderDragged(reorderState, p.id),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.alias, style = MaterialTheme.typography.titleMedium)
-                    if (p.isPreset) {
-                        ModalityTag(
-                            "预设",
-                            modifier = Modifier.padding(start = 6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        )
-                    }
-                    if (!p.enabled) {
-                        ModalityTag(
-                            "已停用",
-                            modifier = Modifier.padding(start = 6.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                        )
-                    }
-                }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(p.alias, style = MaterialTheme.typography.titleMedium)
                 Text(
                     p.baseUrl,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    "模型 $count 个（启用 $enabled）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("模型 $count 个（启用 $enabled）", style = MaterialTheme.typography.bodySmall)
+                    if (p.isPreset) Text("预设", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!p.enabled) Text("已停用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+                TestStatusDot(ok = p.lastTestOk, latencyMs = p.lastTestLatencyMs)
             }
-            TestStatusDot(ok = p.lastTestOk, latencyMs = p.lastTestLatencyMs)
-            // 长按拖动排序手柄
             Icon(
-                Icons.Filled.DragIndicator,
-                contentDescription = "长按拖动排序",
-                tint = MaterialTheme.colorScheme.outlineVariant,
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .reorderHandle(reorderState, p.id),
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp).size(20.dp),
             )
+            ProviderReorderHandle(reorderState, p.id)
         }
     }
 }
 
 @Composable
+internal fun ProviderReorderHandle(state: ReorderState, key: Any) {
+    Box(
+        modifier = Modifier.size(UiMetrics.touchTarget).reorderHandle(state, key),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Filled.DragIndicator,
+            contentDescription = "长按拖动排序",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 fun TestStatusDot(ok: Boolean?, latencyMs: Long?) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    val status = when (ok) {
+        true -> "连接测试通过"
+        false -> "连接测试失败"
+        null -> "尚未测试连接"
+    }
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Box(
             Modifier
-                .size(10.dp)
+                .size(8.dp)
                 .background(
                     color = when (ok) {
-                        true -> androidx.compose.ui.graphics.Color(0xFF22C55E)
+                        true -> MaterialTheme.colorScheme.primary
                         false -> MaterialTheme.colorScheme.error
-                        null -> MaterialTheme.colorScheme.outlineVariant
+                        null -> MaterialTheme.colorScheme.outline
                     },
                     shape = CircleShape,
                 )
+                .semantics { contentDescription = status },
         )
         if (ok == true && latencyMs != null) {
             Text(
                 "${latencyMs}ms",
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

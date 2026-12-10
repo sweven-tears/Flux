@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
@@ -78,6 +77,7 @@ import cn.luoluna.sweven.ai.ui.chat.plugin.activePlugin
 import cn.luoluna.sweven.ai.ui.chat.style.ChatBackground
 import cn.luoluna.sweven.ai.ui.chat.style.ChatBackgroundCodec
 import cn.luoluna.sweven.ai.ui.chat.style.ChatStyleCodec
+import cn.luoluna.sweven.ai.ui.common.HigAlertDialog
 import cn.luoluna.sweven.ai.ui.common.ConfirmDialog
 import cn.luoluna.sweven.ai.ui.common.InAppBrowserPayload
 import cn.luoluna.sweven.ai.ui.common.LocalInAppBrowser
@@ -605,7 +605,7 @@ fun ChatScreen(
 
     // 工具调用执行前的确认框：点「允许」才真正执行（拒绝/关闭 = 本次调用作废并以错误文本回给模型）
     visibleApproval?.let { pending ->
-        AlertDialog(
+        HigAlertDialog(
             onDismissRequest = {
                 cn.luoluna.sweven.ai.tools.ToolApproval.reject(pending.id)
             },
@@ -638,7 +638,7 @@ fun ChatScreen(
     }
 
     detailMessage?.let { msg ->
-        AlertDialog(
+        HigAlertDialog(
             onDismissRequest = { detailMessage = null },
             confirmButton = {
                 TextButton(onClick = {
@@ -711,7 +711,7 @@ fun ChatScreen(
     }
     moveTarget?.let { conv ->
         var sel by remember(conv.id) { mutableStateOf(conv.folderId) }
-        AlertDialog(
+        HigAlertDialog(
             onDismissRequest = { moveTarget = null },
             confirmButton = {
                 TextButton(onClick = {
@@ -875,7 +875,7 @@ private fun UserProfileDialog(
         pendingAvatar != null -> pendingAvatar
         else -> currentAvatar
     }
-    AlertDialog(
+    HigAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = { onSave(name) }) { Text("保存") }
@@ -923,7 +923,7 @@ private fun SystemPromptDialog(
     onSave: (String) -> Unit,
 ) {
     var text by remember { mutableStateOf(initial) }
-    AlertDialog(
+    HigAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = { onSave(text) }) { Text("保存") }

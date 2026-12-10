@@ -1,36 +1,23 @@
 package cn.luoluna.sweven.ai.ui.provider
 
-import cn.luoluna.sweven.ai.data.db.ref
-
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,17 +30,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import cn.luoluna.sweven.ai.App
 import cn.luoluna.sweven.ai.data.db.ModelEntity
 import cn.luoluna.sweven.ai.data.db.ProviderEntity
 import cn.luoluna.sweven.ai.data.db.Role
+import cn.luoluna.sweven.ai.data.db.ref
 import cn.luoluna.sweven.ai.net.ChatEvent
 import cn.luoluna.sweven.ai.net.HttpApiException
 import cn.luoluna.sweven.ai.net.ProviderClient
@@ -65,7 +52,12 @@ import cn.luoluna.sweven.ai.net.extractToolCalls
 import cn.luoluna.sweven.ai.net.mergeCustomBody
 import cn.luoluna.sweven.ai.net.parseCustomHeaders
 import cn.luoluna.sweven.ai.ui.chat.ChatViewModel
+import cn.luoluna.sweven.ai.ui.common.GroupDivider
+import cn.luoluna.sweven.ai.ui.common.GroupedSection
+import cn.luoluna.sweven.ai.ui.common.HigAlertDialog
 import cn.luoluna.sweven.ai.ui.common.MonoFont
+import cn.luoluna.sweven.ai.ui.common.PageTitle
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.common.WaveIndicator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -207,35 +199,30 @@ fun ModelTestDialog(
         }
     }
 
-    Dialog(
+    HigAlertDialog(
         onDismissRequest = { if (!running) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        val screenHeight = LocalConfiguration.current.screenHeightDp.dp
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .height(screenHeight * 0.85f),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "模型测试",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!running) {
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Filled.Close, contentDescription = "关闭")
-                        }
-                    }
+        title = { PageTitle("模型测试") },
+        confirmButton = {
+            if (running) {
+                OutlinedButton(onClick = ::stopAll, modifier = Modifier.heightIn(min = UiMetrics.touchTarget)) {
+                    Text("停止测试")
                 }
-                Spacer(Modifier.height(8.dp))
-
-                // 顶部模型选择器（仅本厂商模型）
+            } else {
+                Button(
+                    onClick = ::startAll,
+                    enabled = selected != null,
+                    modifier = Modifier.heightIn(min = UiMetrics.touchTarget),
+                ) { Text("开始测试") }
+            }
+        },
+        dismissButton = if (running) null else {
+            { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = UiMetrics.touchTarget)) { Text("关闭") } }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 ExposedDropdownMenuBox(
                     expanded = dropdownExpanded,
                     onExpandedChange = { dropdownExpanded = it },
@@ -248,9 +235,7 @@ fun ModelTestDialog(
                         readOnly = true,
                         label = { Text("选择模型") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = dropdownExpanded) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                        modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable),
                     )
                     ExposedDropdownMenu(
                         expanded = dropdownExpanded,
@@ -259,15 +244,16 @@ fun ModelTestDialog(
                         models.forEach { m ->
                             DropdownMenuItem(
                                 text = {
-                                    Column {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(m.alias?.takeIf { it.isNotBlank() } ?: m.ref)
                                         Text(
                                             m.name,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
                                 },
+                                modifier = Modifier.semantics { this.selected = m.id == selected?.id },
                                 onClick = {
                                     selected = m
                                     dropdownExpanded = false
@@ -276,48 +262,15 @@ fun ModelTestDialog(
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TestKind.entries.forEach { kind ->
+                GroupedSection(title = "测试结果") {
+                    TestKind.entries.forEachIndexed { index, kind ->
+                        if (index > 0) GroupDivider()
                         TestRow(kind, states[kind] ?: TestState.Idle) { viewLogKind = kind }
                     }
                 }
-
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (running) {
-                        Text(
-                            "测试中…",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(end = 12.dp),
-                        )
-                        OutlinedButton(onClick = ::stopAll) { Text("停止") }
-                    } else {
-                        Button(onClick = ::startAll, enabled = selected != null) {
-                            Icon(
-                                Icons.Filled.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text("开始测试", Modifier.padding(start = 4.dp))
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = onDismiss) { Text("关闭") }
-                    }
-                }
             }
-        }
-    }
+        },
+    )
 
     viewLogKind?.let { kind ->
         TestLogDialog(kind, logs[kind].orEmpty()) { viewLogKind = null }
@@ -330,83 +283,65 @@ private fun TestRow(
     state: TestState,
     onClickLog: () -> Unit,
 ) {
-    Card {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(kind.label, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        kind.hint,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(kind.label, style = MaterialTheme.typography.bodyLarge)
+        Text(kind.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            when (state) {
+                TestState.Idle -> TestStatus("待测试")
+                TestState.Running -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        WaveIndicator()
+                        TestStatus("测试中…")
+                    }
                 }
-                when (state) {
-                    is TestState.Idle -> Text(
-                        "待测试",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
-                    is TestState.Running -> WaveIndicator()
-                    is TestState.Success -> Text(
-                        "✓ ${state.durationMs}ms",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF16A34A),
-                    )
-                    is TestState.Failure -> Text(
-                        "✗ ${state.durationMs}ms",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                is TestState.Success -> {
+                    TestStatus("通过 · ${state.durationMs} ms", color = MaterialTheme.colorScheme.primary)
+                    Text(state.summary, style = MaterialTheme.typography.bodySmall)
+                }
+                is TestState.Failure -> {
+                    TestStatus("失败 · ${state.durationMs} ms", color = MaterialTheme.colorScheme.error)
+                    Text(state.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
             }
-            when (state) {
-                is TestState.Success -> Text(
-                    state.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                is TestState.Failure -> Column(Modifier.padding(top = 4.dp)) {
-                    Text(
-                        state.message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        "点击查看完整错误日志",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .clickable(onClick = onClickLog),
-                    )
-                }
-                else -> Unit
+        }
+        if (state is TestState.Failure) {
+            TextButton(onClick = onClickLog, modifier = Modifier.heightIn(min = UiMetrics.touchTarget)) {
+                Text("查看完整错误日志")
             }
         }
     }
 }
 
 @Composable
+private fun TestStatus(label: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(label, style = MaterialTheme.typography.labelLarge, color = color)
+}
+
+@Composable
 private fun TestLogDialog(kind: TestKind, log: String, onDismiss: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
+    HigAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
-        title = { Text("${kind.label} · 完整日志") },
+        title = { PageTitle("${kind.label} · 完整日志") },
         text = {
-            Text(
-                log.ifBlank { "（无日志）" },
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = MonoFont,
-                modifier = Modifier
-                    .heightIn(max = 420.dp)
-                    .verticalScroll(rememberScrollState()),
-            )
+            SelectionContainer {
+                Text(
+                    log.ifBlank { "（无日志）" },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = MonoFont,
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                )
+            }
         },
     )
 }

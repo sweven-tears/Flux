@@ -5,36 +5,31 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,9 +38,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -54,9 +48,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.luoluna.sweven.ai.App
 import cn.luoluna.sweven.ai.data.db.NetworkLogEntity
+import cn.luoluna.sweven.ai.ui.common.HigAlertDialog
 import cn.luoluna.sweven.ai.ui.common.FullPageScaffold
+import cn.luoluna.sweven.ai.ui.common.GroupedSection
 import cn.luoluna.sweven.ai.ui.common.JsonViewer
 import cn.luoluna.sweven.ai.ui.common.MonoFont
+import cn.luoluna.sweven.ai.ui.common.UiMetrics
 import cn.luoluna.sweven.ai.ui.common.isJsonText
 import cn.luoluna.sweven.ai.ui.common.prettyJson
 import kotlinx.coroutines.flow.SharingStarted
@@ -84,7 +81,6 @@ class NetworkLogViewModel(app: Application) : AndroidViewModel(app) {
 
 private val logTimeFmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault())
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NetworkLogScreen(
     onBack: () -> Unit,
@@ -94,65 +90,52 @@ fun NetworkLogScreen(
     val logs by vm.logs.collectAsStateWithLifecycle()
     var clearConfirm by remember { mutableStateOf(false) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("网络日志") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { clearConfirm = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "清空日志")
-                    }
-                },
-            )
+    FullPageScaffold(
+        title = "网络日志",
+        onBack = onBack,
+        actions = {
+            IconButton(onClick = { clearConfirm = true }, modifier = Modifier.size(UiMetrics.touchTarget)) {
+                Icon(Icons.Filled.Delete, contentDescription = "清空日志")
+            }
         },
     ) { padding ->
-        if (logs.isEmpty()) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text("还没有网络请求记录", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "在「设置 → 网络设置」打开「记录全局网络日志」后，App 发出的每条请求\n（聊天 / 模型列表 / 生图 / 视频任务等）都会记录在这里",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
-        } else {
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 12.dp, vertical = 12.dp,
-                ),
+                modifier = Modifier.widthIn(max = UiMetrics.contentWidth).fillMaxSize(),
+                contentPadding = PaddingValues(UiMetrics.pagePadding),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(logs, key = { it.id }) { log ->
-                    NetworkLogRow(log = log, onClick = { onOpenDetail(log.id) })
+                if (logs.isEmpty()) {
+                    item {
+                        Column(
+                            Modifier.fillMaxWidth().padding(vertical = UiMetrics.sectionSpacing),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("还没有网络请求记录", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "在「设置 → 网络设置」打开「记录全局网络日志」后，App 发出的请求会记录在这里。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    items(logs, key = { it.id }) { log ->
+                        NetworkLogRow(log = log, onClick = { onOpenDetail(log.id) })
+                    }
                 }
             }
         }
     }
 
     if (clearConfirm) {
-        AlertDialog(
+        HigAlertDialog(
             onDismissRequest = { clearConfirm = false },
             confirmButton = {
                 TextButton(onClick = {
                     vm.clear()
                     clearConfirm = false
-                }) { Text("清空") }
+                }) { Text("清空", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { clearConfirm = false }) { Text("取消") } },
             title = { Text("清空网络日志") },
@@ -161,68 +144,48 @@ fun NetworkLogScreen(
     }
 }
 
-/** 单条请求行：状态点 + 时间 + 类别 + 主机/路径 + 方法；下行状态码/耗时/错误 */
 @Composable
 private fun NetworkLogRow(log: NetworkLogEntity, onClick: () -> Unit) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(10.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth().heightIn(min = UiMetrics.touchTarget),
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(8.dp)
-                        .background(
-                            color = if (log.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                            shape = CircleShape,
-                        ),
-                )
-                Text(
-                    logTimeFmt.format(Date(log.at)),
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = MonoFont,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp),
-                )
+        Row(
+            Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     log.url.substringAfter("://").substringBefore('?'),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyLarge,
                     fontFamily = MonoFont,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 8.dp),
                 )
                 Text(
-                    log.method,
-                    style = MaterialTheme.typography.labelSmall,
+                    "${log.method} · ${logTimeFmt.format(Date(log.at))} · ${log.tag}",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 8.dp),
+                )
+                Text(
+                    buildString {
+                        append(log.httpCode?.let { "HTTP $it" } ?: "未收到响应")
+                        log.durationMs?.let { append(" · ${fmtMs(it)}") }
+                        log.error?.let { append(" · $it") }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (log.ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                buildString {
-                    append(log.tag)
-                    append(" · ")
-                    if (log.httpCode != null) {
-                        append("HTTP ${log.httpCode}")
-                    } else {
-                        append("未收到响应")
-                    }
-                    log.durationMs?.let { append(" · ${fmtMs(it)}") }
-                    log.error?.let { append(" · $it") }
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (log.ok) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 14.dp, top = 2.dp),
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -238,35 +201,29 @@ fun NetworkLogDetailScreen(id: Long, onBack: () -> Unit) {
     }.collectAsStateWithLifecycle(initialValue = null)
 
     FullPageScaffold(title = "请求详情", onBack = onBack) { padding ->
-        val l = log
-        if (l == null) {
+        Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
+                    .widthIn(max = UiMetrics.contentWidth)
                     .fillMaxSize()
-                    .padding(padding)
-                    .padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    if (loaded) "该记录已被清除" else "加载中…",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(UiMetrics.pagePadding),
+                verticalArrangement = Arrangement.spacedBy(UiMetrics.sectionSpacing),
             ) {
-                InfoSection(l)
-                l.requestHeaders?.let { BodySection("请求头", it) }
-                l.requestBody?.let { BodySection("请求体", it) }
-                l.responseHeaders?.let { BodySection("响应头", it) }
-                l.responseBody?.let { BodySection("响应体", it) }
+                val entry = log
+                if (entry == null) {
+                    Text(
+                        if (loaded) "该记录已被清除" else "加载中…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    InfoSection(entry)
+                    entry.requestHeaders?.let { BodySection("请求头", it) }
+                    entry.requestBody?.let { BodySection("请求体", it) }
+                    entry.responseHeaders?.let { BodySection("响应头", it) }
+                    entry.responseBody?.let { BodySection("响应体", it) }
+                }
             }
         }
     }
@@ -274,106 +231,79 @@ fun NetworkLogDetailScreen(id: Long, onBack: () -> Unit) {
 
 @Composable
 private fun InfoSection(log: NetworkLogEntity) {
-    val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("基本信息", style = MaterialTheme.typography.titleSmall)
-        InfoLine("时间", logTimeFmt.format(Date(log.at)))
-        InfoLine("类别", log.tag)
-        InfoLine("状态", log.httpCode?.let { "HTTP $it" } ?: "未收到响应")
-        log.durationMs?.let { InfoLine("耗时", fmtMs(it)) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "URL",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 8.dp),
+    GroupedSection(title = "基本信息") {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            InfoLine("时间", logTimeFmt.format(Date(log.at)))
+            InfoLine("类别", log.tag)
+            InfoLine("方法", log.method)
+            InfoLine(
+                "状态",
+                log.httpCode?.let { "HTTP $it" } ?: "未收到响应",
+                color = if (log.ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
             )
-            Text(
-                log.url,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = MonoFont,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = { copyText(context, log.url) }, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    Icons.Filled.ContentCopy,
-                    contentDescription = "复制 URL",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-        log.error?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+            log.durationMs?.let { InfoLine("耗时", fmtMs(it)) }
+            InfoLine("URL", log.url)
+            CopyButton("复制 URL", log.url)
+            log.error?.let { InfoLine("错误", it, color = MaterialTheme.colorScheme.error) }
         }
     }
 }
 
 @Composable
-private fun InfoLine(label: String, value: String) {
-    Row {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(end = 8.dp),
-        )
-        Text(value, style = MaterialTheme.typography.bodySmall, fontFamily = MonoFont)
+private fun InfoLine(label: String, value: String, color: Color = MaterialTheme.colorScheme.onSurface) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = MonoFont, color = color)
     }
 }
 
-/**
- * 正文段（请求头/请求体/响应头/响应体）：JSON 提供「树形/原文」切换，
- * 树形可展开折叠，原文为美化后的等宽文本；标题行带一键复制。
- */
+/** 请求与响应正文支持树形、原文以及复制。 */
 @Composable
 private fun BodySection(title: String, text: String) {
-    val context = LocalContext.current
     val isJson = remember(text) { isJsonText(text) }
     var showTree by rememberSaveable(title, isJson) { mutableStateOf(isJson) }
-    Column {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (isJson) {
-                TextButton(onClick = { showTree = !showTree }) {
-                    Text(if (showTree) "原文" else "树形")
+    GroupedSection(title = title) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isJson) {
+                    TextButton(
+                        onClick = { showTree = !showTree },
+                        modifier = Modifier.heightIn(min = UiMetrics.touchTarget),
+                    ) {
+                        Text(if (showTree) "查看原文" else "查看树形")
+                    }
                 }
+                CopyButton("复制$title", prettyJson(text))
             }
-            IconButton(onClick = { copyText(context, prettyJson(text)) }, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    Icons.Filled.ContentCopy,
-                    contentDescription = "复制$title",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                )
+            if (isJson && showTree) {
+                JsonViewer(text)
+            } else {
+                MonoTextBlock(prettyJson(text))
             }
         }
-        if (isJson && showTree) {
-            JsonViewer(text)
-        } else {
-            MonoTextBlock(prettyJson(text))
-        }
+    }
+}
+
+@Composable
+private fun CopyButton(label: String, text: String) {
+    val context = LocalContext.current
+    IconButton(onClick = { copyText(context, text) }, modifier = Modifier.size(UiMetrics.touchTarget)) {
+        Icon(Icons.Filled.ContentCopy, contentDescription = label, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun MonoTextBlock(text: String) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
             text,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             fontFamily = MonoFont,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
         )
     }
 }

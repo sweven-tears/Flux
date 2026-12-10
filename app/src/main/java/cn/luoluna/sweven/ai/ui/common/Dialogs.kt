@@ -1,7 +1,6 @@
 package cn.luoluna.sweven.ai.ui.common
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,7 +27,7 @@ fun TextFieldDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var validating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    AlertDialog(
+    HigAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
@@ -73,7 +72,7 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    HigAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onConfirm) { Text("确定") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },

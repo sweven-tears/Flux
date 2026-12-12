@@ -12,7 +12,8 @@ import okhttp3.Request
 /**
  * 联网搜索的公共类型与 provider 注册表。
  *
- * 设计参考 `docs/rikkahub/search`（SearchService 接口 + 各 provider 实现），按本项目形态裁剪：
+ * 设计参考 [rikkahub/search](https://github.com/rikkahub/rikkahub/tree/master/search)
+ * （SearchService 接口 + 各 provider 实现），按本项目形态裁剪：
  * - V1 只做**免密钥**源：Bing HTML 抓取（默认）、DuckDuckGo HTML（兜底）、SearXNG（自填实例，最稳）
  * - 付费源（博查/智谱/Tavily/Brave）留 [SearchProviderKind] 与 [SearchOptions.apiKey] 的位置，
  *   后续加一个 provider 文件 + [SearchProviders.of] 分支即可接入

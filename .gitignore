@@ -59,3 +59,5 @@ local.properties
 /proxy_server.py
 /relay_server.py
 /docs/
+
+/report/

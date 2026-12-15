@@ -3,29 +3,45 @@ package cn.luoluna.sweven.ai.ui.settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import cn.luoluna.sweven.ai.ui.theme.GlassCard as Card
+import cn.luoluna.sweven.ai.ui.theme.GlassScaffold as Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import cn.luoluna.sweven.ai.ui.theme.GlassTopAppBar as TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +51,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,7 +69,7 @@ import java.util.Locale
 
 private val backupTimeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
@@ -135,138 +152,134 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 12.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            SectionCard(title = "网络设置") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenNetworkSettings),
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 840.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("网络设置", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "User-Agent、局域网请求日志与全局网络日志",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Text(
+                        "让 Flux 更合心意",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    )
+                    Text(
+                        "连接、创作与数据，都在你的掌控之中。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            SectionCard(title = "工具调用") {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.weight(1f)) {
-                        Text("单次提问最多调用轮数", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "指一次提问内模型连续发起工具调用的轮数上限；达到上限只停止继续调用，" +
-                                "已产生的调用与结果仍完整保留。0 = 不限，由模型自行收敛" +
-                                "（想强制收口时再设个小值）。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SectionCard(title = "连接与工具") {
+                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        SettingsLink(
+                            icon = Icons.Filled.NetworkCheck,
+                            title = "网络设置",
+                            description = "User-Agent、局域网请求日志与全局网络日志",
+                            onClick = onOpenNetworkSettings,
                         )
-                    }
-                    TextButton(onClick = { showToolRoundsEdit = true }) {
-                        Text(if (toolMaxRounds <= 0) "不限  修改" else "$toolMaxRounds 轮  修改")
-                    }
-                }
-            }
-            SectionCard(title = "数据") {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { exportIncludeKeys = false; showExportDialog = true }) { Text("导出配置") }
-                    TextButton(onClick = {
-                        importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/*"))
-                    }) { Text("导入配置") }
-                }
-                Text(
-                    "备份厂商、API Key、模型、智能路由、分组预设与路由参数到文件；" +
-                        "导入时全量替换当前配置。不包含聊天记录。系统云备份和设备迁移已关闭，换机请先手动导出。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            SectionCard(title = "文件打开方式") {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("图片用系统应用打开", style = MaterialTheme.typography.bodyMedium)
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                SettingsIcon(Icons.Filled.Build)
+                                Text("工具调用轮数", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            }
                             Text(
-                                "关闭时点击图片用内置预览查看；开启后点击即交给系统图片查看器",
+                                "一次提问内连续调用工具的轮数上限。达到上限后停止继续调用，保留已产生的调用与结果。0 表示不限，由模型自行收敛。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            TextButton(onClick = { showToolRoundsEdit = true }) {
+                                Text(if (toolMaxRounds <= 0) "当前不限 · 修改" else "当前 $toolMaxRounds 轮 · 修改")
+                            }
                         }
-                        Switch(
+                    }
+                }
+                SectionCard(title = "配置与备份") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "备份厂商、API Key、模型、智能路由、分组预设与路由参数到文件；导入时全量替换当前配置。不包含聊天记录。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            TextButton(onClick = { exportIncludeKeys = false; showExportDialog = true }) {
+                                Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text("导出配置", modifier = Modifier.padding(start = 8.dp))
+                            }
+                            TextButton(onClick = {
+                                importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/*"))
+                            }) {
+                                Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text("导入配置", modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                        Text(
+                            "系统云备份和设备迁移已关闭，换机前请先手动导出。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                SectionCard(title = "媒体与创作") {
+                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        SettingsToggle(
+                            icon = Icons.Filled.Image,
+                            title = "图片用系统应用打开",
+                            description = "关闭时使用内置预览；开启后交给系统图片查看器。",
                             checked = imageOpenExternal,
                             onCheckedChange = { settings.setImageOpenExternal(it) },
                         )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("视频用系统应用打开", style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                "关闭时点击视频用内置播放器播放；开启后点击即交给系统视频播放器",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
+                        SettingsToggle(
+                            icon = Icons.Filled.PlayCircleOutline,
+                            title = "视频用系统应用打开",
+                            description = "关闭时使用内置播放器；开启后交给系统视频播放器。",
                             checked = videoOpenExternal,
                             onCheckedChange = { settings.setVideoOpenExternal(it) },
                         )
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        SettingsLink(
+                            icon = Icons.Filled.Collections,
+                            title = "我的创作",
+                            description = "查看、保存或清理图像与视频；清理后聊天中会显示资源已清理占位。",
+                            onClick = onOpenCreations,
+                        )
                     }
                 }
-            }
-            SectionCard(title = "我的创作") {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenCreations),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("图像与视频", style = MaterialTheme.typography.bodyMedium)
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            SettingsIcon(Icons.Filled.AutoAwesome)
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Flux", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                Text("版本 $versionName", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                         Text(
-                            "集中查看、保存到相册或清理每次 AI 创作；清理后聊天原位显示「资源已被清理」占位",
+                            "局域网聚合路由网关与 AI 聊天客户端。将手机上的模型厂商聚合为 OpenAI 兼容接口，供局域网设备调用，也可直接在本机对话。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
-            }
-            SectionCard(title = "关于") {
-                Text("Flux", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "版本 $versionName",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "局域网聚合路由网关 + AI 聊天客户端：把手机上配置的模型厂商聚合为 " +
-                        "OpenAI 兼容接口，供局域网内其他设备调用，也可在本机直接对话。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
             }
         }
     }
@@ -356,7 +369,8 @@ fun SettingsScreen(
                 title = { Text("导入配置") },
                 text = {
                     Text(
-                        buildString {
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        text = buildString {
                             summary.exportedAt?.let {
                                 append("备份导出于 ${backupTimeFmt.format(Date(it))}。\n\n")
                             }
@@ -396,5 +410,61 @@ fun SettingsScreen(
                 dismissButton = { TextButton(onClick = { pendingImportText = null }) { Text("取消") } },
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsIcon(icon: ImageVector) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.09f), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SettingsLink(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SettingsIcon(icon)
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SettingsToggle(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SettingsIcon(icon)
+            Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Switch(checked = checked, onCheckedChange = onCheckedChange)
+        }
+        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

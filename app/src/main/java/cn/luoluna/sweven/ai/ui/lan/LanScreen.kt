@@ -11,39 +11,49 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AltRoute
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import cn.luoluna.sweven.ai.ui.theme.GlassCard as Card
+import cn.luoluna.sweven.ai.ui.theme.GlassScaffold as Scaffold
+import cn.luoluna.sweven.ai.ui.theme.GlassTopAppBar as TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -67,7 +77,7 @@ private val timeFmt = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
 private fun fmtTime(ts: Long?): String =
     if (ts == null) "-" else timeFmt.format(Date(ts))
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LanScreen(
     onSmartRoute: () -> Unit = {},
@@ -171,101 +181,147 @@ fun LanScreen(
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(padding)
-                .padding(horizontal = 12.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            // 服务开关：标题项只留标题与控件，详情说明收进问号弹层（InfoIconWithPopup 通用组件）
-            SectionCard(
-                title = "聚合路由服务",
-                actions = {
-                    InfoIconWithPopup(
-                        title = "聚合路由服务说明",
-                        text = buildString {
-                            append("· 聚合路由服务：开启后，同一 Wi-Fi 下的设备可用 OpenAI 兼容接口（/v1）调用本机聚合模型；关闭即停止服务。\n")
-                            append("· 服务端口：接口监听端口（默认 ${AppSettings.DEFAULT_PORT}，可选 1024-65535），修改后服务自动重启生效。\n")
-                            append("· mDNS 主机名：支持 mDNS 的设备（iOS/macOS/Win10+）可直接用主机名访问，改后立即生效；默认 ${AppSettings.DEFAULT_LAN_HOST}.local。\n")
-                            append("· 开放 ${SmartAi.MODEL_NAME} 聚合路由：客户端请求 model=${SmartAi.MODEL_NAME} 时，按「厂商顺序 × 模型顺序」聚合全部启用模型，自动挑出适合本次请求的候选，失败/超时自动切换。\n")
-                            append("· 开放所有模型：开启后客户端可直接按「厂商别名/模型名」自由选择全部模型；关闭则只暴露路由分组与 ${SmartAi.MODEL_NAME} 聚合路由。")
-                        },
-                    )
-                },
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 840.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (running) "运行中（端口 $lanPort）" else "已停止",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (running) Color(0xFF16A34A) else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = lanEnabled, onCheckedChange = { toggle(it) })
-                }
-                if (running) {
-                    ips.forEach { ip ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "http://$ip:$lanPort/v1",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = MonoFont,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = { copyText(context, "http://$ip:$lanPort/v1") }) {
-                                Text("复制")
+                Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(
+                                    Icons.Filled.Wifi,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                                Text(
+                                    when {
+                                        running -> "服务运行中"
+                                        !serverError.isNullOrBlank() -> "服务异常"
+                                        lanEnabled -> "正在启动服务"
+                                        else -> "服务已停止"
+                                    },
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                )
+                                Text(
+                                    if (running) "OpenAI 兼容接口 · 端口 $lanPort" else "开启后，同一 Wi-Fi 下的设备即可连接手机上的模型。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
+                            Switch(checked = lanEnabled, onCheckedChange = { toggle(it) })
+                        }
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            LanStat(value = authorized.size, label = "已授权设备")
+                            LanStat(value = pending.size, label = "待审批设备", alert = pending.isNotEmpty())
+                            LanStat(value = blocked.size, label = "已拒绝设备")
+                        }
+                        serverError?.let {
+                            Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    mdnsHost?.let { host ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "http://$host:$lanPort/v1",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontFamily = MonoFont,
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(onClick = { copyText(context, "http://$host:$lanPort/v1") }) {
-                                Text("复制")
+                }
+
+                SectionCard(
+                    title = "连接与地址",
+                    actions = {
+                        InfoIconWithPopup(
+                            title = "聚合路由服务说明",
+                            text = buildString {
+                                append("· 聚合路由服务：开启后，同一 Wi-Fi 下的设备可用 OpenAI 兼容接口（/v1）调用本机聚合模型；关闭即停止服务。\n")
+                                append("· 服务端口：接口监听端口（默认 ${AppSettings.DEFAULT_PORT}，可选 1024-65535），修改后服务自动重启生效。\n")
+                                append("· mDNS 主机名：支持 mDNS 的设备（iOS/macOS/Win10+）可直接用主机名访问，改后立即生效；默认 ${AppSettings.DEFAULT_LAN_HOST}.local。\n")
+                                append("· 开放 ${SmartAi.MODEL_NAME} 聚合路由：客户端请求 model=${SmartAi.MODEL_NAME} 时，按「厂商顺序 × 模型顺序」聚合全部启用模型，自动挑出适合本次请求的候选，失败/超时自动切换。\n")
+                                append("· 开放所有模型：开启后客户端可直接按「厂商别名/模型名」自由选择全部模型；关闭则只暴露路由分组与 ${SmartAi.MODEL_NAME} 聚合路由。")
+                            },
+                        )
+                    },
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (running) {
+                            ips.forEach { ip ->
+                                val address = "http://$ip:$lanPort/v1"
+                                LanAddress(address = address, onCopy = { copyText(context, address) })
                             }
+                            mdnsHost?.let { host ->
+                                val address = "http://$host:$lanPort/v1"
+                                LanAddress(address = address, onCopy = { copyText(context, address) })
+                            }
+                            if (ips.isEmpty()) {
+                                Text(
+                                    "未获取到局域网 IP，请确认已连接 Wi-Fi",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        } else {
+                            Text(
+                                "开启服务后，这里会显示可复制的客户端 Base URL。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        LanConfigItem(label = "服务端口", value = "$lanPort", onEdit = { portDialog = true })
+                        LanConfigItem(label = "mDNS 主机名", value = mdnsName, onEdit = { hostnameDialog = true })
+                    }
+                }
+
+                SectionCard(title = "模型开放") {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("开放 ${SmartAi.MODEL_NAME} 聚合路由", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "按厂商与模型顺序自动选择候选，失败或超时后切换。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(checked = smartAiEnabled, onCheckedChange = { vm.setSmartAiEnabled(it) })
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("开放所有模型", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "允许客户端使用「厂商别名/模型名」选择单个模型。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(checked = openAllModels, onCheckedChange = { vm.setOpenAllModels(it) })
+                        }
+                        TextButton(onClick = onSmartRoute, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                            Icon(Icons.Filled.AltRoute, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("管理智能路由", modifier = Modifier.padding(start = 8.dp))
                         }
                     }
-                    if (ips.isEmpty()) {
-                        Text(
-                            "未获取到局域网 IP，请确认已连接 Wi-Fi",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
                 }
-                serverError?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("服务端口", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { portDialog = true }) { Text("$lanPort  修改") }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("mDNS 主机名", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { hostnameDialog = true }) { Text("$mdnsName  修改") }
-                }
-                // flux-auto 聚合路由对局域网客户端的开放开关（即时生效）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "开放 ${SmartAi.MODEL_NAME} 聚合路由",
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(checked = smartAiEnabled, onCheckedChange = { vm.setSmartAiEnabled(it) })
-                }
-                // 开放所有模型：客户端可选任意单个模型；关闭后只暴露分组路由与 flux-auto（即时生效）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("开放所有模型", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Switch(checked = openAllModels, onCheckedChange = { vm.setOpenAllModels(it) })
-                }
-            }
 
             // 后台稳定运行：退后台被电池策略限流是其他应用接入慢/超时的主因
             if (!batteryIgnored) {
@@ -409,6 +465,7 @@ fun LanScreen(
                     lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                 )
             }
+            }
         }
     }
 
@@ -481,36 +538,91 @@ fun LanScreen(
 }
 
 @Composable
+private fun LanStat(value: Int, label: String, alert: Boolean = false) {
+    Column(Modifier.widthIn(min = 88.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            "$value",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            color = if (alert) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+        )
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun LanAddress(address: String, onCopy: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.06f), RoundedCornerShape(14.dp))
+            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            address,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = MonoFont,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onCopy) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = "复制地址", modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun LanConfigItem(label: String, value: String, onEdit: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value, style = MaterialTheme.typography.bodyMedium, fontFamily = MonoFont)
+        }
+        IconButton(onClick = onEdit) {
+            Icon(Icons.Filled.Edit, contentDescription = "修改$label", modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun DeviceRow(
     device: AuthDeviceEntity,
     onRename: () -> Unit,
     primaryAction: Pair<String, () -> Unit>,
     secondaryAction: Pair<String, (() -> Unit)>?,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                device.label ?: device.deviceId,
-                style = MaterialTheme.typography.bodyMedium,
-                fontFamily = MonoFont,
-                maxLines = 1,
-            )
-            Text(
-                "IP ${device.lastIp} · 首次 ${fmtTime(device.firstSeenAt)} · 最近 ${fmtTime(device.lastSeenAt)} · ${device.requestCount} 次",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (secondaryAction != null) {
-            TextButton(onClick = secondaryAction.second) {
-                Text(secondaryAction.first, style = MaterialTheme.typography.labelMedium)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            device.label ?: device.deviceId,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = MonoFont,
+        )
+        Text(
+            "IP ${device.lastIp} · ${device.requestCount} 次请求\n首次 ${fmtTime(device.firstSeenAt)} · 最近 ${fmtTime(device.lastSeenAt)}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TextButton(onClick = primaryAction.second) {
+                Text(primaryAction.first, style = MaterialTheme.typography.labelMedium)
             }
-        }
-        TextButton(onClick = primaryAction.second) {
-            Text(primaryAction.first, style = MaterialTheme.typography.labelMedium)
-        }
-        TextButton(onClick = onRename) {
-            Text("备注", style = MaterialTheme.typography.labelMedium)
+            if (secondaryAction != null) {
+                TextButton(onClick = secondaryAction.second) {
+                    Text(secondaryAction.first, style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            TextButton(onClick = onRename) {
+                Text("备注", style = MaterialTheme.typography.labelMedium)
+            }
         }
     }
 }

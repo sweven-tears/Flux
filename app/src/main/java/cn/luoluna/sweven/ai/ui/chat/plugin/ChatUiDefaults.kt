@@ -11,6 +11,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -63,6 +65,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -86,7 +89,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
+import cn.luoluna.sweven.ai.ui.theme.GlassCard
+import cn.luoluna.sweven.ai.ui.theme.GlassSurface
+import cn.luoluna.sweven.ai.ui.theme.GlassTopAppBar as TopAppBar
+import cn.luoluna.sweven.ai.ui.theme.glassPanel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -98,6 +104,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -106,6 +113,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -162,30 +170,46 @@ object ChatUiDefaults {
 
     @Composable
     fun Drawer(env: ChatUiEnv) {
-        ModalDrawerSheet {
-            // 用户资料区：头像 + 名字，点击编辑
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+        ModalDrawerSheet(
+            modifier = Modifier
+                .glassPanel(shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
+                // 抽屉需要承载长列表与文字，比普通卡片更不透明，避免底层界面透出干扰阅读
+                .background(
+                    MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                    RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+                ),
+            drawerShape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp),
+            drawerContainerColor = Color.Transparent,
+            drawerTonalElevation = 0.dp,
+        ) {
+            // 用户资料区：轻玻璃卡片，点击编辑
+            GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = env.editUserProfile)
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(22.dp),
+                onClick = env.editUserProfile,
             ) {
-                cn.luoluna.sweven.ai.ui.chat.UserAvatar(
-                    name = env.userName,
-                    avatarDataUrl = env.userAvatar,
-                    size = 40.dp,
-                )
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(
-                        env.userName?.ifBlank { null } ?: "我",
-                        style = MaterialTheme.typography.titleSmall,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    cn.luoluna.sweven.ai.ui.chat.UserAvatar(
+                        name = env.userName,
+                        avatarDataUrl = env.userAvatar,
+                        size = 42.dp,
                     )
-                    Text(
-                        "点击编辑资料",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(
+                            env.userName?.ifBlank { null } ?: "我",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            "个人空间 · 点击编辑资料",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
             Row(
@@ -193,8 +217,8 @@ object ChatUiDefaults {
                 modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp),
             ) {
                 Text("对话", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = env.showNewFolder) {
-                    Text("新建文件夹", style = MaterialTheme.typography.labelMedium)
+                IconButton(onClick = env.showNewFolder) {
+                    Icon(Icons.Filled.Folder, contentDescription = "新建文件夹")
                 }
                 IconButton(onClick = {
                     env.vm.newConversation(env.selectedFolderTab)
@@ -399,102 +423,131 @@ object ChatUiDefaults {
     @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
     @Composable
     fun TopBar(env: ChatUiEnv) {
-        TopAppBar(
-            navigationIcon = {
-                IconButton(onClick = { env.scope.launch { env.drawerState.open() } }) {
-                    Icon(Icons.Filled.Menu, contentDescription = "会话列表")
-                }
-            },
-            title = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // 第一行：会话标题（大、深色），点击重命名会话
+        Column(Modifier.fillMaxWidth()) {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = { env.scope.launch { env.drawerState.open() } }) {
+                        Icon(Icons.Filled.Menu, contentDescription = "会话列表")
+                    }
+                },
+                title = {
                     Text(
-                        env.current?.title ?: "新对话",
-                        style = MaterialTheme.typography.titleMedium,
+                        env.current?.title ?: "Flux",
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.combinedClickable(onClick = env.editConversationTitle),
+                        modifier = Modifier.clickable(
+                            enabled = env.current != null,
+                            onClick = env.editConversationTitle,
+                        ),
                     )
-                    // 第二行：模型 id（厂商名字）（小、浅色），点击切换模型
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.combinedClickable(onClick = env.openModelPicker),
-                    ) {
+                },
+                actions = {
+                    IconButton(onClick = { env.vm.newConversation(env.selectedFolderTab) }) {
+                        Icon(Icons.Filled.Add, contentDescription = "新对话")
+                    }
+                    Box {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "更多")
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            env.current?.let { conv ->
+                                DropdownMenuItem(
+                                    text = { Text("重命名对话") },
+                                    onClick = {
+                                        menuOpen = false
+                                        env.editConversationTitle()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("系统提示词") },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Filled.Description,
+                                            contentDescription = null,
+                                            tint = if (conv.systemPrompt != null) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    onClick = {
+                                        menuOpen = false
+                                        env.openSystemPrompt()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("聊天记录") },
+                                    onClick = {
+                                        menuOpen = false
+                                        env.onOpenHistory(conv.id)
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text("界面风格") },
+                                onClick = {
+                                    menuOpen = false
+                                    env.openChatStyle()
+                                },
+                            )
+                        }
+                    }
+                },
+            )
+            // 模型独立成行，避免 360dp 与大字体下被顶栏操作挤压。
+            GlassSurface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                    .clickable(onClick = env.openModelPicker),
+                shape = RoundedCornerShape(18.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .padding(start = 14.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(6.dp)
+                            .background(MaterialTheme.colorScheme.tertiary, CircleShape),
+                    )
+                    Column(Modifier.weight(1f)) {
                         Text(
                             when {
                                 env.isSmartAi -> SmartAi.MODEL_NAME
                                 env.currentGroup != null -> env.currentGroup.routeName
                                 env.currentPicker != null -> env.currentPicker.displayId
-                                else -> "选择模型"
+                                else -> "选择一个模型，开始对话"
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        Icon(
-                            Icons.Filled.ArrowDropDown,
-                            contentDescription = "切换模型",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    if (env.modelFallback) {
-                        Text(
-                            "会话原模型不可用，已回退",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            },
-            actions = {
-                if (env.current != null) {
-                    IconButton(onClick = env.openSystemPrompt) {
-                        Icon(
-                            Icons.Filled.Description,
-                            contentDescription = "系统提示词",
-                            tint = if (env.current.systemPrompt != null) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
-                IconButton(onClick = { env.vm.newConversation(env.selectedFolderTab) }) {
-                    Icon(Icons.Filled.Add, contentDescription = "新对话")
-                }
-                Box {
-                    var menuOpen by remember { mutableStateOf(false) }
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "更多")
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        // 聊天记录按会话打开，尚无会话时不给入口
-                        env.current?.let { conv ->
-                            DropdownMenuItem(
-                                text = { Text("聊天记录") },
-                                onClick = {
-                                    menuOpen = false
-                                    env.onOpenHistory(conv.id)
-                                },
+                        if (env.modelFallback) {
+                            Text(
+                                "原模型不可用，已切换至可用模型",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text("界面风格") },
-                            onClick = {
-                                menuOpen = false
-                                env.openChatStyle()
-                            },
-                        )
                     }
+                    Icon(
+                        Icons.Filled.ArrowDropDown,
+                        contentDescription = "切换模型",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
-            },
-        )
+            }
+        }
     }
 
     // ---------------- 空态 ----------------
@@ -502,30 +555,104 @@ object ChatUiDefaults {
     @Composable
     fun EmptyState(env: ChatUiEnv) {
         Column(
-            Modifier
+            modifier = Modifier
                 .fillMaxSize()
-                .padding(32.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            // 用 Top 对齐：360dp 窄屏放不下时从顶部自然滚动，不会被上下同时裁切
+            verticalArrangement = Arrangement.Top,
         ) {
-            Icon(
-                Icons.Filled.Face,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                tint = MaterialTheme.colorScheme.primary,
+            // Flux 品牌标记：冰蓝渐变底、光束与青绿核心点
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.tertiary,
+                            ),
+                        ),
+                        RoundedCornerShape(22.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.Bolt,
+                    contentDescription = "Flux",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(34.dp),
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(11.dp)
+                        .size(6.dp)
+                        .background(Color.White.copy(alpha = 0.92f), CircleShape),
+                )
+            }
+            Text(
+                "FLUX  ·  AI CHAT",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 10.dp),
             )
             Text(
-                "开始与模型对话",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(top = 12.dp),
+                "灵感，从这里开始",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 2.dp),
             )
             Text(
-                "先在「厂商」页添加 AI 厂商并选择模型，\n然后点击顶部模型名进行选择",
+                if (env.currentTarget == null) "对话、探索、创作。选择一个模型，让想法自然流动。"
+                else "把复杂问题讲清楚，让每一个想法更进一步。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
             )
-            TextButton(onClick = env.onGoProviders) { Text("去添加厂商") }
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "从一个问题开始",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 2.dp),
+                    )
+                    listOf("帮我把一个想法整理成计划", "用简单的话解释一段代码")
+                        .forEach { suggestion ->
+                            AssistChip(
+                                onClick = { env.onInputChange(suggestion) },
+                                label = { Text(suggestion) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                }
+            }
+            if (env.currentTarget == null) {
+                TextButton(
+                    onClick = env.onGoProviders,
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text("添加 AI 厂商")
+                }
+            } else {
+                Text(
+                    "点击建议填入输入框，编辑后即可发送。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
         }
     }
 
@@ -1026,6 +1153,7 @@ object ChatUiDefaults {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
             env.editAttachments.forEach { url ->
@@ -1045,241 +1173,243 @@ object ChatUiDefaults {
     @Composable
     fun InputBar(env: ChatUiEnv) {
         var expandOpen by remember { mutableStateOf(false) }
-        val panelBg = MaterialTheme.colorScheme.surfaceContainerLow
         val onPanel = MaterialTheme.colorScheme.onSurfaceVariant
+        val canSend = env.input.isNotBlank() || env.attachments.isNotEmpty() ||
+            env.editAttachments.isNotEmpty() || env.attachmentDataUrls.isNotEmpty()
 
-        Column(
-            Modifier
+        GlassSurface(
+            modifier = Modifier
                 .fillMaxWidth()
-                .background(panelBg, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                .padding(top = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(28.dp),
         ) {
-            // 瞬态行：上下文用量 / 编辑提示 / 待发送附件
-            env.contextEstimateText?.let { text ->
-                Text(
-                    text = text,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = when (env.contextEstimateLevel) {
-                        2 -> MaterialTheme.colorScheme.error
-                        1 -> MaterialTheme.colorScheme.tertiary
-                        else -> onPanel
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                )
-            }
-            if (env.editingMessage != null) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 4.dp),
+            ) {
+                // 瞬态行：上下文用量 / 编辑提示 / 待发送附件
+                env.contextEstimateText?.let { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when (env.contextEstimateLevel) {
+                            2 -> MaterialTheme.colorScheme.error
+                            1 -> MaterialTheme.colorScheme.tertiary
+                            else -> onPanel
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 2.dp),
+                    )
+                }
+                if (env.editingMessage != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 12.dp),
+                        ) {
+                            Text(
+                                "正在编辑消息，发送后将替换原消息并重发",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f),
+                            )
+                            IconButton(onClick = env.cancelEditing) {
+                                Icon(Icons.Filled.Close, contentDescription = "取消编辑")
+                            }
+                        }
+                    }
+                }
+                env.renderAttachmentRow()
+
+                // 主输入框：玻璃面板内的柔和内嵌区域
                 Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.48f),
+                    shape = RoundedCornerShape(20.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 16.dp),
+                ) {
+                    TextField(
+                        value = env.input,
+                        onValueChange = env.onInputChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("输入消息与AI聊天", color = onPanel) },
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color.Transparent,
+                            unfocusedContainerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
+                        ),
+                        maxLines = 5,
+                        trailingIcon = {
+                            IconButton(onClick = { expandOpen = true }) {
+                                Icon(
+                                    Icons.Filled.CloseFullscreen,
+                                    contentDescription = "展开输入",
+                                    tint = onPanel,
+                                )
+                            }
+                        },
+                    )
+                }
+
+                // 底部工具栏：左（模型/思考）右（加号/发送）
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 8.dp),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(
-                            "正在编辑消息，发送后将替换原消息并重发",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = env.cancelEditing) {
-                            Icon(Icons.Filled.Close, contentDescription = "取消编辑")
+                        // 模型切换按钮（模型头像占位，后续按模型 id 匹配真实 logo）
+                        IconButton(onClick = env.openModelPicker) {
+                            cn.luoluna.sweven.ai.ui.chat.AssistantAvatar(size = 26.dp)
                         }
-                    }
-                }
-            }
-            env.renderAttachmentRow()
-
-            // TODO 快捷提示词功能未开发：后续根据当前对话内容动态生成建议提示词，
-            //  在此渲染横向胶囊列表（LazyRow），为空时整行隐藏
-
-            // 主输入框：面板色上的圆角 Surface 包无边框 TextField
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
-                TextField(
-                    value = env.input,
-                    onValueChange = env.onInputChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("输入消息与AI聊天", color = onPanel) },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent,
-                    ),
-                    maxLines = 5,
-                    trailingIcon = {
-                        IconButton(onClick = { expandOpen = true }) {
-                            Icon(
-                                Icons.Filled.CloseFullscreen,
-                                contentDescription = "展开输入",
-                                tint = onPanel,
-                            )
-                        }
-                    },
-                )
-            }
-
-            // 底部工具栏：左（模型/思考）右（加号/发送）
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .padding(horizontal = 8.dp),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    // 模型切换按钮（模型头像占位，后续按模型 id 匹配真实 logo）
-                    IconButton(onClick = env.openModelPicker) {
-                        cn.luoluna.sweven.ai.ui.chat.AssistantAvatar(size = 26.dp)
-                    }
-                    // TODO 搜索功能未开发，先隐藏（原跳转抽屉搜索框，等独立搜索功能做好再放出）
-                    // IconButton(onClick = { env.scope.launch { env.drawerState.open() } }) {
-                    //     Icon(Icons.Filled.Search, contentDescription = "搜索", tint = onPanel)
-                    // }
-                    // 思考模式：仅具备推理能力的模型显示（smartAi 按候选并集判断）
-                    if (env.showReasoning) {
-                        Box {
-                            var thinkMenuOpen by remember { mutableStateOf(false) }
-                            val thinkingOn = env.effectiveThinkingDepth != ThinkingDepth.OFF
-                            IconButton(onClick = { thinkMenuOpen = true }) {
-                                Box(Modifier.size(26.dp)) {
-                                    Icon(
-                                        Icons.Filled.Lightbulb,
-                                        contentDescription = "思考模式",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                    if (thinkingOn) {
-                                        Box(
-                                            Modifier
-                                                .size(7.dp)
-                                                .background(MaterialTheme.colorScheme.primary, CircleShape)
-                                                .align(Alignment.TopEnd),
+                        // TODO 搜索功能未开发，先隐藏（原跳转抽屉搜索框，等独立搜索功能做好再放出）
+                        // IconButton(onClick = { env.scope.launch { env.drawerState.open() } }) {
+                        //     Icon(Icons.Filled.Search, contentDescription = "搜索", tint = onPanel)
+                        // }
+                        // 思考模式：仅具备推理能力的模型显示（smartAi 按候选并集判断）
+                        if (env.showReasoning) {
+                            Box {
+                                var thinkMenuOpen by remember { mutableStateOf(false) }
+                                val thinkingOn = env.effectiveThinkingDepth != ThinkingDepth.OFF
+                                IconButton(onClick = { thinkMenuOpen = true }) {
+                                    Box(Modifier.size(26.dp)) {
+                                        Icon(
+                                            Icons.Filled.Lightbulb,
+                                            contentDescription = "思考模式",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(24.dp),
                                         )
+                                        if (thinkingOn) {
+                                            Box(
+                                                Modifier
+                                                    .size(7.dp)
+                                                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                                    .align(Alignment.TopEnd),
+                                            )
+                                        }
                                     }
                                 }
-                            }
-                            DropdownMenu(
-                                expanded = thinkMenuOpen,
-                                onDismissRequest = { thinkMenuOpen = false },
-                            ) {
-                                ThinkingDepth.LABELS.forEach { (value, label) ->
-                                    DropdownMenuItem(
-                                        text = { Text(label) },
-                                        leadingIcon = {
-                                            if (env.effectiveThinkingDepth == value) {
-                                                Icon(
-                                                    Icons.Filled.Check,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                            }
-                                        },
-                                        onClick = {
-                                            env.vm.setThinkingDepth(value)
-                                            thinkMenuOpen = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    // 工具：仅当前目标支持工具调用时显示（模型能力 + OpenAI 兼容协议）；
-                    // 点开半窗勾选本次会话可用的本地工具，已选数量以角标提示
-                    if (env.showTools) {
-                        Box {
-                            IconButton(onClick = env.openToolPicker) {
-                                Box(Modifier.size(26.dp)) {
-                                    Icon(
-                                        Icons.Outlined.Build,
-                                        contentDescription = "工具",
-                                        tint = if (env.selectedToolCount > 0) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            onPanel
-                                        },
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                    if (env.selectedToolCount > 0) {
-                                        Box(
-                                            Modifier
-                                                .size(7.dp)
-                                                .background(MaterialTheme.colorScheme.primary, CircleShape)
-                                                .align(Alignment.TopEnd),
+                                DropdownMenu(
+                                    expanded = thinkMenuOpen,
+                                    onDismissRequest = { thinkMenuOpen = false },
+                                ) {
+                                    ThinkingDepth.LABELS.forEach { (value, label) ->
+                                        DropdownMenuItem(
+                                            text = { Text(label) },
+                                            leadingIcon = {
+                                                if (env.effectiveThinkingDepth == value) {
+                                                    Icon(
+                                                        Icons.Filled.Check,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            },
+                                            onClick = {
+                                                env.vm.setThinkingDepth(value)
+                                                thinkMenuOpen = false
+                                            },
                                         )
                                     }
                                 }
                             }
                         }
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    // 加号（添加图片等）：仅支持图片输入的模型显示（smartAi 按候选并集判断）
-                    if (env.showImageInput) {
-                        IconButton(onClick = env.pickImages) {
-                            Icon(Icons.Filled.Add, contentDescription = "添加图片", tint = onPanel)
-                        }
-                    }
-                    if (env.streaming) {
-                        // 流式中变为停止按钮；二次点击确认逻辑在 vm.onStopTap，首点居中提示
-                        IconButton(onClick = { env.vm.onStopTap() }) {
-                            Box(
-                                Modifier
-                                    .size(36.dp)
-                                    .background(MaterialTheme.colorScheme.error, CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "停止",
-                                    tint = MaterialTheme.colorScheme.onError,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                        // 工具：仅当前目标支持工具调用时显示（模型能力 + OpenAI 兼容协议）；
+                        // 点开半窗勾选本次会话可用的本地工具，已选数量以角标提示
+                        if (env.showTools) {
+                            Box {
+                                IconButton(onClick = env.openToolPicker) {
+                                    Box(Modifier.size(26.dp)) {
+                                        Icon(
+                                            Icons.Outlined.Build,
+                                            contentDescription = "工具",
+                                            tint = if (env.selectedToolCount > 0) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                onPanel
+                                            },
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                        if (env.selectedToolCount > 0) {
+                                            Box(
+                                                Modifier
+                                                    .size(7.dp)
+                                                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                                    .align(Alignment.TopEnd),
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
-                    } else {
-                        val canSend = env.input.isNotBlank() || env.attachments.isNotEmpty() ||
-                            env.editAttachments.isNotEmpty()
-                        IconButton(onClick = env.send, enabled = canSend) {
-                            Box(
-                                Modifier
-                                    .size(36.dp)
-                                    .background(
-                                        if (canSend) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHighest
-                                        },
-                                        CircleShape,
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Filled.ArrowUpward,
-                                    contentDescription = "发送",
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        // 加号（添加图片等）：仅支持图片输入的模型显示（smartAi 按候选并集判断）
+                        if (env.showImageInput) {
+                            IconButton(onClick = env.pickImages) {
+                                Icon(Icons.Filled.Add, contentDescription = "添加图片", tint = onPanel)
+                            }
+                        }
+                        if (env.streaming) {
+                            // 流式中变为停止按钮；二次点击确认逻辑在 vm.onStopTap，首点居中提示
+                            IconButton(onClick = { env.vm.onStopTap() }) {
+                                Box(
+                                    Modifier
+                                        .size(36.dp)
+                                        .background(MaterialTheme.colorScheme.error, CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "停止",
+                                        tint = MaterialTheme.colorScheme.onError,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            IconButton(onClick = env.send, enabled = canSend) {
+                                Box(
+                                    Modifier
+                                        .size(36.dp)
+                                        .background(
+                                            if (canSend) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerHighest
+                                            },
+                                            CircleShape,
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Filled.ArrowUpward,
+                                        contentDescription = "发送",
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1320,8 +1450,7 @@ object ChatUiDefaults {
                                 expandOpen = false
                                 env.send()
                             },
-                            enabled = env.input.isNotBlank() || env.attachments.isNotEmpty() ||
-                                env.editAttachments.isNotEmpty(),
+                            enabled = canSend && !env.streaming,
                         ) { Text("发送") }
                     }
                 }
@@ -1831,18 +1960,14 @@ object ChatUiDefaults {
             folderName != null -> "「$folderName」中的对话"
             else -> "标题命中"
         }
-        Surface(
-            color = if (selected) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                androidx.compose.ui.graphics.Color.Transparent
-            },
-            shape = RoundedCornerShape(12.dp),
+        GlassCard(
             modifier = Modifier
-                .padding(horizontal = 8.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onClick),
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(20.dp),
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surface,
+            onClick = onClick,
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Text(
@@ -1871,11 +1996,42 @@ object ChatUiDefaults {
         onDelete: () -> Unit,
     ) {
         var menuOpen by remember { mutableStateOf(false) }
-        NavigationDrawerItem(
-            label = { Text(conv.title, maxLines = 1) },
-            selected = selected,
+        GlassCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            shape = RoundedCornerShape(20.dp),
+            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surface,
             onClick = onSelect,
-            badge = {
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 12.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.Chat,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        conv.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (selected) {
+                        Text(
+                            "当前对话",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(
@@ -1896,8 +2052,8 @@ object ChatUiDefaults {
                         )
                     }
                 }
-            },
-        )
+            }
+        }
     }
 
     fun copyText(context: Context, text: String) {

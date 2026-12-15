@@ -3,11 +3,13 @@ package cn.luoluna.sweven.ai.ui.common
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
+import cn.luoluna.sweven.ai.ui.theme.GlassCard as Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,7 +52,7 @@ fun paramsSummary(m: ModelEntity): String? = buildList {
 fun ModalityTag(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.secondaryContainer) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(8.dp),
         color = color,
     ) {
         Text(
@@ -73,11 +75,12 @@ fun capabilityTags(m: ModelEntity): List<String> = buildList {
     if (m.capabilityReasoning) add("推理")
 }
 
-/** 模型的类型/模态/能力徽标（两行紧凑展示） */
+/** 能力与输入/输出徽标可自然换行，保留窄屏和大字体下的全部信息。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ModelBadgesRow(m: ModelEntity, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ModalityTag(typeLabel(m.type), color = MaterialTheme.colorScheme.primaryContainer)
             capabilityTags(m).forEach {
                 ModalityTag(it, color = MaterialTheme.colorScheme.tertiaryContainer)
@@ -86,11 +89,9 @@ fun ModelBadgesRow(m: ModelEntity, modifier: Modifier = Modifier) {
                 ModalityTag("内置工具", color = MaterialTheme.colorScheme.tertiaryContainer)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("入", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            inputTags(m).forEach { ModalityTag(it) }
-            Text("出", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
-            outputTags(m).forEach { ModalityTag(it, color = MaterialTheme.colorScheme.secondaryContainer) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            inputTags(m).forEach { ModalityTag("入 · $it") }
+            outputTags(m).forEach { ModalityTag("出 · $it", color = MaterialTheme.colorScheme.secondaryContainer) }
         }
     }
 }
@@ -103,8 +104,8 @@ fun SectionCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(modifier = modifier) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 actions()
             }

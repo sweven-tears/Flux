@@ -1,17 +1,20 @@
 package cn.luoluna.sweven.ai.ui.navigation
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import cn.luoluna.sweven.ai.ui.theme.GlassBackdrop
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,6 +96,9 @@ fun PhoneRouterApp(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+    val expandedNavigation = useNavigationRail(LocalConfiguration.current.screenWidthDp)
+    val density = LocalDensity.current
+    val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
     // 通知点击要打开的会话，ChatScreen 消费后置空
     var pendingChatConversation by remember { mutableStateOf<Long?>(null) }
     // 内置浏览器页载荷：HTML/URL 体积大且不可序列化，不能进路由参数，导航前暂存于此
@@ -148,213 +154,206 @@ fun PhoneRouterApp(
     }
 
     CompositionLocalProvider(LocalInAppBrowser provides openInAppBrowser) {
-        Scaffold(
-            // 顶栏 insets 由各页面自己的 Scaffold/TopAppBar 处理，外层不再叠加，避免顶部双重空白；
-            // bottom union ime 覆盖无 bottomBar 的路由（设置/添加厂商等）键盘弹出时内容贴键盘顶
-            contentWindowInsets = WindowInsets(0, 0, 0, 0).union(WindowInsets.ime),
-            bottomBar = {
-                if (currentRoute in TOP_ROUTES) {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.CHAT,
-                            onClick = { gotoTab(Routes.CHAT) },
-                            icon = { Icon(Icons.Filled.Face, contentDescription = null) },
-                            label = { Text("聊天") },
-                        )
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.PROVIDERS,
-                            onClick = { gotoTab(Routes.PROVIDERS) },
-                            icon = { Icon(Icons.Filled.Build, contentDescription = null) },
-                            label = { Text("厂商") },
-                        )
-                        NavigationBarItem(
-                            selected = currentRoute == Routes.LAN,
-                            onClick = { gotoTab(Routes.LAN) },
-                            icon = { Icon(Icons.Filled.Share, contentDescription = null) },
-                            label = { Text("局域网") },
-                        )
-                    }
+        Box(Modifier.fillMaxSize()) {
+            GlassBackdrop(Modifier.matchParentSize())
+            Row(Modifier.fillMaxSize()) {
+                if (expandedNavigation && currentRoute in TOP_ROUTES) {
+                    GlassNavigationRail(currentRoute, ::gotoTab)
                 }
-            }
-        ) { padding ->
-            NavHost(
-                navController = navController,
-                startDestination = Routes.CHAT,
-                // padding 后消费已用掉的 insets：下游 imePadding 自动扣除 bottomBar 部分，
-                // 键盘弹出时输入面板精确贴键盘顶（否则 bottomBar 高度成为键盘上方空白）
-                modifier = Modifier
-                    .padding(padding)
-                    .consumeWindowInsets(padding),
-            ) {
-                composable(Routes.CHAT) {
-                    val chatVm: ChatViewModel = viewModel()
-                    // 监听真实导航事件：离开时同步封闭 owner，后台延迟调用也不能再入队。
-                    // Compose 临时销毁只移除监听器；配置重建不误拒绝审批。
-                    DisposableEffect(navController, chatVm) {
-                        val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
-                            if (destination.route == Routes.CHAT) ToolApproval.activateOwner(chatVm.toolApprovalOwner)
-                            else ToolApproval.deactivateOwner(chatVm.toolApprovalOwner)
+                Scaffold(
+                    modifier = Modifier.weight(1f),
+                    containerColor = Color.Transparent,
+                    // 顶栏 insets 由各页面自己的 Scaffold/TopAppBar 处理，外层不再叠加，避免顶部双重空白；
+                    // bottom union ime 覆盖无 bottomBar 的路由（设置/添加厂商等）键盘弹出时内容贴键盘顶
+                    contentWindowInsets = WindowInsets.safeDrawing
+                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                        .union(WindowInsets.ime),
+                    bottomBar = {
+                        if (!expandedNavigation && !keyboardVisible && currentRoute in TOP_ROUTES) {
+                            GlassNavigationBar(currentRoute, ::gotoTab)
                         }
-                        navController.addOnDestinationChangedListener(listener)
-                        onDispose { navController.removeOnDestinationChangedListener(listener) }
                     }
-                    ChatScreen(
-                        vm = chatVm,
-                        onGoProviders = { gotoTab(Routes.PROVIDERS) },
-                        onOpenSettings = { navController.navigate(Routes.SETTINGS) },
-                        onOpenFreeCopy = { id -> navController.navigate("free_copy/$id") },
-                        onOpenChatHistory = { id -> navController.navigate("chat_history/$id") },
-                        onOpenToolsCenter = { navController.navigate(Routes.TOOLS_CENTER) },
-                        onOpenChatStyle = { navController.navigate(Routes.CHAT_STYLE) },
-                        pendingConversationId = pendingChatConversation,
-                        onConsumePendingConversation = { pendingChatConversation = null },
-                        isChatRouteActive = currentRoute == Routes.CHAT,
-                    )
-                }
-                composable(Routes.CHAT_STYLE) {
-                    ChatStyleScreen(onBack = { navController.popBackStack() })
-                }
-                composable(Routes.TOOLS_CENTER) {
-                    ToolsCenterScreen(
-                        onBack = { navController.popBackStack() },
-                        onEditTool = { id -> navController.navigate("custom_tool_editor/$id") },
-                    )
-                }
-                composable(
-                    Routes.CUSTOM_TOOL_EDITOR,
-                    arguments = listOf(navArgument("toolId") { type = NavType.LongType }),
-                ) { entry ->
-                    CustomToolEditorScreen(
-                        toolId = entry.arguments?.getLong("toolId") ?: NEW_TOOL_ID,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.PROVIDERS) {
-                    ProviderListScreen(
-                        onAdd = { navController.navigate(Routes.ADD_PROVIDER) },
-                        onOpen = { id -> navController.navigate("provider/$id") },
-                    )
-                }
-                composable(Routes.SMART_ROUTE) {
-                    SmartRouteScreen(
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.ADD_PROVIDER) {
-                    AddProviderScreen(
-                        onBack = { navController.popBackStack() },
-                        onSaved = { id ->
-                            navController.navigate("provider/$id") {
-                                popUpTo(Routes.PROVIDERS)
+                ) { padding ->
+                    NavHost(
+                        navController = navController,
+                        startDestination = Routes.CHAT,
+                        // padding 后消费已用掉的 insets：下游 imePadding 自动扣除 bottomBar 部分，
+                        // 键盘弹出时输入面板精确贴键盘顶（否则 bottomBar 高度成为键盘上方空白）
+                        modifier = Modifier
+                            .padding(padding)
+                            .consumeWindowInsets(padding),
+                    ) {
+                        composable(Routes.CHAT) {
+                            val chatVm: ChatViewModel = viewModel()
+                            // 监听真实导航事件：离开时同步封闭 owner，后台延迟调用也不能再入队。
+                            // Compose 临时销毁只移除监听器；配置重建不误拒绝审批。
+                            DisposableEffect(navController, chatVm) {
+                                val listener = androidx.navigation.NavController.OnDestinationChangedListener { _, destination, _ ->
+                                    if (destination.route == Routes.CHAT) ToolApproval.activateOwner(chatVm.toolApprovalOwner)
+                                    else ToolApproval.deactivateOwner(chatVm.toolApprovalOwner)
+                                }
+                                navController.addOnDestinationChangedListener(listener)
+                                onDispose { navController.removeOnDestinationChangedListener(listener) }
                             }
-                        },
-                    )
-                }
-                composable(
-                    Routes.PROVIDER_DETAIL,
-                    arguments = listOf(navArgument("id") { type = NavType.LongType }),
-                ) { entry ->
-                    val id = entry.arguments?.getLong("id") ?: 0L
-                    ProviderDetailScreen(
-                        id = id,
-                        onBack = { navController.popBackStack() },
-                        onOpenBalance = { navController.navigate("provider_balance/$id") },
-                    )
-                }
-                composable(
-                    Routes.PROVIDER_BALANCE,
-                    arguments = listOf(navArgument("id") { type = NavType.LongType }),
-                ) { entry ->
-                    val id = entry.arguments?.getLong("id") ?: 0L
-                    BalanceScreen(
-                        id = id,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.LAN) {
-                    LanScreen(
-                        onSmartRoute = { navController.navigate(Routes.SMART_ROUTE) },
-                        onModelAbnormal = { navController.navigate(Routes.MODEL_ABNORMAL) },
-                        onAuthDevices = { navController.navigate(Routes.AUTH_DEVICES) },
-                    )
-                }
-                composable(Routes.REQUEST_LOG) {
-                    RequestLogScreen(
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.AUTH_DEVICES) {
-                    AuthDevicesScreen(
-                        onBack = { navController.popBackStack() },
-                        onRequestLog = { navController.navigate(Routes.REQUEST_LOG) },
-                    )
-                }
-                composable(Routes.MODEL_ABNORMAL) {
-                    ModelAbnormalScreen(
-                        onBack = { navController.popBackStack() },
-                        onOpenProvider = { id -> navController.navigate("provider/$id") },
-                    )
-                }
-                composable(Routes.SETTINGS) {
-                    SettingsScreen(
-                        onBack = { navController.popBackStack() },
-                        onOpenCreations = { navController.navigate(Routes.CREATIONS) },
-                        onOpenNetworkSettings = { navController.navigate(Routes.NETWORK_SETTINGS) },
-                    )
-                }
-                composable(Routes.NETWORK_SETTINGS) {
-                    NetworkSettingsScreen(
-                        onBack = { navController.popBackStack() },
-                        onOpenNetworkLog = { navController.navigate(Routes.NETWORK_LOG) },
-                    )
-                }
-                composable(Routes.NETWORK_LOG) {
-                    NetworkLogScreen(
-                        onBack = { navController.popBackStack() },
-                        onOpenDetail = { id -> navController.navigate("network_log_detail/$id") },
-                    )
-                }
-                composable(
-                    Routes.NETWORK_LOG_DETAIL,
-                    arguments = listOf(navArgument("id") { type = NavType.LongType }),
-                ) { entry ->
-                    val id = entry.arguments?.getLong("id") ?: 0L
-                    NetworkLogDetailScreen(
-                        id = id,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(
-                    Routes.FREE_COPY,
-                    arguments = listOf(navArgument("id") { type = NavType.LongType }),
-                ) { entry ->
-                    val id = entry.arguments?.getLong("id") ?: 0L
-                    FreeCopyScreen(
-                        id = id,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(
-                    Routes.CHAT_HISTORY,
-                    arguments = listOf(navArgument("conversationId") { type = NavType.LongType }),
-                ) { entry ->
-                    val id = entry.arguments?.getLong("conversationId") ?: 0L
-                    ChatHistoryScreen(
-                        conversationId = id,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.IN_APP_BROWSER) {
-                    InAppBrowserScreen(
-                        payload = browserPayload,
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-                composable(Routes.CREATIONS) {
-                    CreationsScreen(
-                        onBack = { navController.popBackStack() },
-                        onOpenChat = { openChat(it) },
-                    )
+                            ChatScreen(
+                                vm = chatVm,
+                                onGoProviders = { gotoTab(Routes.PROVIDERS) },
+                                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                                onOpenFreeCopy = { id -> navController.navigate("free_copy/$id") },
+                                onOpenChatHistory = { id -> navController.navigate("chat_history/$id") },
+                                onOpenToolsCenter = { navController.navigate(Routes.TOOLS_CENTER) },
+                                onOpenChatStyle = { navController.navigate(Routes.CHAT_STYLE) },
+                                pendingConversationId = pendingChatConversation,
+                                onConsumePendingConversation = { pendingChatConversation = null },
+                                isChatRouteActive = currentRoute == Routes.CHAT,
+                            )
+                        }
+                        composable(Routes.CHAT_STYLE) {
+                            ChatStyleScreen(onBack = { navController.popBackStack() })
+                        }
+                        composable(Routes.TOOLS_CENTER) {
+                            ToolsCenterScreen(
+                                onBack = { navController.popBackStack() },
+                                onEditTool = { id -> navController.navigate("custom_tool_editor/$id") },
+                            )
+                        }
+                        composable(
+                            Routes.CUSTOM_TOOL_EDITOR,
+                            arguments = listOf(navArgument("toolId") { type = NavType.LongType }),
+                        ) { entry ->
+                            CustomToolEditorScreen(
+                                toolId = entry.arguments?.getLong("toolId") ?: NEW_TOOL_ID,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable(Routes.PROVIDERS) {
+                            ProviderListScreen(
+                                onAdd = { navController.navigate(Routes.ADD_PROVIDER) },
+                                onOpen = { id -> navController.navigate("provider/$id") },
+                            )
+                        }
+                        composable(Routes.SMART_ROUTE) {
+                            SmartRouteScreen(
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable(Routes.ADD_PROVIDER) {
+                            AddProviderScreen(
+                                onBack = { navController.popBackStack() },
+                                onSaved = { id ->
+                                    navController.navigate("provider/$id") {
+                                        popUpTo(Routes.PROVIDERS)
+                                    }
+                                },
+                            )
+                        }
+                        composable(
+                            Routes.PROVIDER_DETAIL,
+                            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                        ) { entry ->
+                            val id = entry.arguments?.getLong("id") ?: 0L
+                            ProviderDetailScreen(
+                                id = id,
+                                onBack = { navController.popBackStack() },
+                                onOpenBalance = { navController.navigate("provider_balance/$id") },
+                            )
+                        }
+                        composable(
+                            Routes.PROVIDER_BALANCE,
+                            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                        ) { entry ->
+                            val id = entry.arguments?.getLong("id") ?: 0L
+                            BalanceScreen(
+                                id = id,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable(Routes.LAN) {
+                            LanScreen(
+                                onSmartRoute = { navController.navigate(Routes.SMART_ROUTE) },
+                                onModelAbnormal = { navController.navigate(Routes.MODEL_ABNORMAL) },
+                                onAuthDevices = { navController.navigate(Routes.AUTH_DEVICES) },
+                            )
+                        }
+                        composable(Routes.REQUEST_LOG) {
+                            RequestLogScreen(
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable(Routes.AUTH_DEVICES) {
+                            AuthDevicesScreen(
+                                onBack = { navController.popBackStack() },
+                                onRequestLog = { navController.navigate(Routes.REQUEST_LOG) },
+                            )
+                        }
+                        composable(Routes.MODEL_ABNORMAL) {
+                            ModelAbnormalScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenProvider = { id -> navController.navigate("provider/$id") },
+                            )
+                        }
+                        composable(Routes.SETTINGS) {
+                            SettingsScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenCreations = { navController.navigate(Routes.CREATIONS) },
+                                onOpenNetworkSettings = { navController.navigate(Routes.NETWORK_SETTINGS) },
+                            )
+                        }
+                        composable(Routes.NETWORK_SETTINGS) {
+                            NetworkSettingsScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenNetworkLog = { navController.navigate(Routes.NETWORK_LOG) },
+                            )
+                        }
+                        composable(Routes.NETWORK_LOG) {
+                            NetworkLogScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenDetail = { id -> navController.navigate("network_log_detail/$id") },
+                            )
+                        }
+                        composable(
+                            Routes.NETWORK_LOG_DETAIL,
+                            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                        ) { entry ->
+                            val id = entry.arguments?.getLong("id") ?: 0L
+                            NetworkLogDetailScreen(
+                                id = id,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable(
+                            Routes.FREE_COPY,
+                            arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                        ) { entry ->
+                            val id = entry.arguments?.getLong("id") ?: 0L
+                            FreeCopyScreen(
+                                id = id,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable(
+                            Routes.CHAT_HISTORY,
+                            arguments = listOf(navArgument("conversationId") { type = NavType.LongType }),
+                        ) { entry ->
+                            val id = entry.arguments?.getLong("conversationId") ?: 0L
+                            ChatHistoryScreen(
+                                conversationId = id,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable(Routes.IN_APP_BROWSER) {
+                            InAppBrowserScreen(
+                                payload = browserPayload,
+                                onBack = { navController.popBackStack() },
+                            )
+                        }
+                        composable(Routes.CREATIONS) {
+                            CreationsScreen(
+                                onBack = { navController.popBackStack() },
+                                onOpenChat = { openChat(it) },
+                            )
+                        }
+                    }
                 }
             }
         }

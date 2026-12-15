@@ -30,7 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
+import cn.luoluna.sweven.ai.ui.theme.GlassScaffold as Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,6 +86,7 @@ import cn.luoluna.sweven.ai.ui.common.TextFieldDialog
 import cn.luoluna.sweven.ai.ui.common.formatTokens
 import cn.luoluna.sweven.ai.ui.common.openImageExternally
 import cn.luoluna.sweven.ai.ui.common.openVideoExternally
+import cn.luoluna.sweven.ai.ui.theme.GlassSurface
 import kotlinx.coroutines.launch
 
 /**
@@ -529,8 +530,7 @@ fun ChatScreen(
                         exit = fadeOut(),
                         modifier = Modifier.align(Alignment.TopCenter),
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        GlassSurface(
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.padding(top = 8.dp),
                         ) {
@@ -829,16 +829,12 @@ private fun StopHintOverlay(visible: Boolean, modifier: Modifier = Modifier) {
         exit = fadeOut(),
         modifier = modifier,
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.inverseSurface,
-            shadowElevation = 6.dp,
-        ) {
+        GlassSurface(shape = RoundedCornerShape(24.dp)) {
             Text(
                 "再点一次停止输出",
                 Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.inverseOnSurface,
+                color = MaterialTheme.colorScheme.onSurface,
             )
         }
     }

@@ -39,7 +39,11 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import cn.luoluna.sweven.ai.ui.theme.GlassCard as Card
+import cn.luoluna.sweven.ai.ui.theme.GlassSurface
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,13 +53,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import cn.luoluna.sweven.ai.ui.theme.GlassScaffold as Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import cn.luoluna.sweven.ai.ui.theme.GlassTopAppBar as TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -178,10 +182,11 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
         }
     }
 
+    var showProviderActions by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(p.alias) },
+                title = { Text(p.alias, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(onClick = {
@@ -196,27 +201,42 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
                             else MaterialTheme.colorScheme.error,
                         )
                     }
-                    IconButton(onClick = { showModelTest = true }) {
-                        Icon(Icons.Filled.Science, contentDescription = "模型测试")
-                    }
-                    IconButton(onClick = { showAliasEdit = true }) {
-                        Icon(Icons.Filled.Edit, contentDescription = "修改厂商名称")
-                    }
-                    IconButton(onClick = { showDeleteProvider = true }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "删除厂商")
+                    Box {
+                        IconButton(onClick = { showProviderActions = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "更多厂商操作")
+                        }
+                        DropdownMenu(expanded = showProviderActions, onDismissRequest = { showProviderActions = false }) {
+                            DropdownMenuItem(
+                                text = { Text("模型测试") },
+                                leadingIcon = { Icon(Icons.Filled.Science, contentDescription = null) },
+                                onClick = { showProviderActions = false; showModelTest = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("修改厂商名称") },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = { showProviderActions = false; showAliasEdit = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("删除厂商", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = { showProviderActions = false; showDeleteProvider = true },
+                            )
+                        }
                     }
                 },
             )
         },
         bottomBar = {
             // 底部 tab + 横向 pager：点击 tab 或左右滑动都能切换
-            TabRow(selectedTabIndex = pagerState.currentPage) {
-                listOf("配置", "模型").forEachIndexed { index, label ->
-                    Tab(
-                        selected = pagerState.currentPage == index,
-                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                        text = { Text(label) },
-                    )
+            GlassSurface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), RoundedCornerShape(24.dp)) {
+                TabRow(selectedTabIndex = pagerState.currentPage, containerColor = Color.Transparent) {
+                    listOf("配置", "模型").forEachIndexed { index, label ->
+                        Tab(
+                            selected = pagerState.currentPage == index,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                            text = { Text(label) },
+                        )
+                    }
                 }
             }
         },

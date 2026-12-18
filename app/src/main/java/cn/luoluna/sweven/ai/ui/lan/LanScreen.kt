@@ -65,7 +65,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.luoluna.sweven.ai.data.AppSettings
 import cn.luoluna.sweven.ai.data.db.AuthDeviceEntity
 import cn.luoluna.sweven.ai.data.repo.SmartAi
-import cn.luoluna.sweven.ai.ui.common.InfoIconWithPopup
 import cn.luoluna.sweven.ai.ui.common.MonoFont
 import cn.luoluna.sweven.ai.ui.common.SectionCard
 import java.text.SimpleDateFormat
@@ -220,13 +219,18 @@ fun LanScreen(
                                     fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                 )
                                 Text(
-                                    if (running) "OpenAI 兼容接口 · 端口 $lanPort" else "开启后，同一 Wi-Fi 下的设备即可连接手机上的模型。",
+                                    "OpenAI 兼容接口 · 端口 $lanPort",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             Switch(checked = lanEnabled, onCheckedChange = { toggle(it) })
                         }
+                        Text(
+                            "网关使用明文 HTTP，仅在可信局域网使用。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -242,21 +246,7 @@ fun LanScreen(
                     }
                 }
 
-                SectionCard(
-                    title = "连接与地址",
-                    actions = {
-                        InfoIconWithPopup(
-                            title = "聚合路由服务说明",
-                            text = buildString {
-                                append("· 聚合路由服务：开启后，同一 Wi-Fi 下的设备可用 OpenAI 兼容接口（/v1）调用本机聚合模型；关闭即停止服务。\n")
-                                append("· 服务端口：接口监听端口（默认 ${AppSettings.DEFAULT_PORT}，可选 1024-65535），修改后服务自动重启生效。\n")
-                                append("· mDNS 主机名：支持 mDNS 的设备（iOS/macOS/Win10+）可直接用主机名访问，改后立即生效；默认 ${AppSettings.DEFAULT_LAN_HOST}.local。\n")
-                                append("· 开放 ${SmartAi.MODEL_NAME} 聚合路由：客户端请求 model=${SmartAi.MODEL_NAME} 时，按「厂商顺序 × 模型顺序」聚合全部启用模型，自动挑出适合本次请求的候选，失败/超时自动切换。\n")
-                                append("· 开放所有模型：开启后客户端可直接按「厂商别名/模型名」自由选择全部模型；关闭则只暴露路由分组与 ${SmartAi.MODEL_NAME} 聚合路由。")
-                            },
-                        )
-                    },
-                ) {
+                SectionCard(title = "连接与地址") {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (running) {
                             ips.forEach { ip ->
@@ -283,6 +273,11 @@ fun LanScreen(
                         }
                         LanConfigItem(label = "服务端口", value = "$lanPort", onEdit = { portDialog = true })
                         LanConfigItem(label = "mDNS 主机名", value = mdnsName, onEdit = { hostnameDialog = true })
+                        Text(
+                            "客户端需发送固定的 X-Device-Id 和批准后获得的设备令牌。详见「设置 → 关于」。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
@@ -295,7 +290,7 @@ fun LanScreen(
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("开放 ${SmartAi.MODEL_NAME} 聚合路由", style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "按厂商与模型顺序自动选择候选，失败或超时后切换。",
+                                    "自动择模，失败或超时可切换。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -309,7 +304,7 @@ fun LanScreen(
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("开放所有模型", style = MaterialTheme.typography.bodyMedium)
                                 Text(
-                                    "允许客户端使用「厂商别名/模型名」选择单个模型。",
+                                    "允许按「厂商别名/模型名」直接调用。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -327,7 +322,7 @@ fun LanScreen(
             if (!batteryIgnored) {
                 SectionCard(title = "后台稳定运行") {
                     Text(
-                        "应用退到后台后，系统电池策略可能限制网络，导致网关响应慢、客户端超时。",
+                        "系统电池策略可能导致网关在后台超时。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -341,7 +336,7 @@ fun LanScreen(
                         }
                     }) { Text("申请忽略电池优化") }
                     Text(
-                        "部分系统还需在系统设置中为本应用允许「自启动 / 后台联网 / 电池不限」，无统一入口需手动设置",
+                        "仍有问题时，请检查系统的自启动与后台联网权限。",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -377,7 +372,7 @@ fun LanScreen(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Text(
-                            "已授权设备管理 + 请求日志；长按设备卡片：撤销授权 / 拉黑 / 响应模式 / 备注",
+                            "管理授权、响应模式与请求日志。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -409,8 +404,7 @@ fun LanScreen(
                             },
                         )
                         Text(
-                            "模型请求失败（连接失败 / 超时 / HTTP 错误）如实记录，" +
-                                "可标记「可重试」或「熔断」，结论直接作用于智能路由",
+                            "「可重试」或「熔断」会影响智能路由。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -438,33 +432,6 @@ fun LanScreen(
                 }
             }
 
-            // 使用说明
-            SectionCard(title = "使用说明") {
-                Text(
-                    buildString {
-                        append("1. 手机与客户端设备连同一个 Wi-Fi\n")
-                        append("2. 客户端 Base URL 填上方地址（如 http://192.168.1.5:$lanPort/v1）\n")
-                        append("   支持 mDNS 的设备（iOS/macOS/Win10+）可直接填 http://$mdnsName:$lanPort/v1\n")
-                        append("3. API Key 随意填写（如 sk-phone），真正的鉴权是设备令牌\n")
-                        append(
-                            "4. 模型名：单个模型写「厂商别名/模型名」（需开启上方「开放所有模型」），" +
-                                "聚合路由写 ${SmartAi.MODEL_NAME} 或 flux-组名；完整列表见 GET /v1/models\n",
-                        )
-                        append("5. 新设备首次访问会产生「待授权申请」；批准后一次性复制令牌并配置给客户端\n")
-                        append("6. 客户端使用稳定的 X-Device-Id，并发送 X-Device-Token: <令牌>；也可用 Authorization: Bearer <令牌>\n")
-                        append("7. 忘记令牌时撤销授权并重新批准；旧版已授权设备须重新配对\n")
-                        append("8. 进入「设备管理」页长按设备卡片，可撤销/拉黑或单独设置响应模式，${SmartAi.MODEL_NAME} 请求按设备生效\n")
-                        append(
-                            "9. 视频生成（Sora 兼容）：POST /v1/videos {\"model\":\"厂商别名/模型名\",\"prompt\":\"...\"} " +
-                                "→ 轮询 GET /v1/videos/{id} 至 completed → GET /v1/videos/{id}/content 下载 mp4" +
-                                "（model 须为标记了视频输出的模型，且已开启「开放所有模型」）",
-                        )
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.SansSerif,
-                    lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                )
-            }
             }
         }
     }

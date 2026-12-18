@@ -379,7 +379,7 @@ fun CustomToolEditorScreen(toolId: Long, onBack: () -> Unit) {
                     Switch(checked = enabled, onCheckedChange = { enabled = it })
                 }
                 Text(
-                    "启用后：注册进工具列表，并默认勾选进新建会话（单个会话可在扳手按钮里单独调整）",
+                    "启用后默认加入新会话。",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -389,8 +389,7 @@ fun CustomToolEditorScreen(toolId: Long, onBack: () -> Unit) {
                     Switch(checked = needsApproval, onCheckedChange = { needsApproval = it })
                 }
                 Text(
-                    "开启后模型每次调用该工具都会先弹窗让你确认（参数与代码摘要可见）；" +
-                        "涉及隐私或设备状态变更的工具建议开启",
+                    "每次由模型调用前提示确认。涉及隐私或状态变更时建议开启。",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -398,7 +397,7 @@ fun CustomToolEditorScreen(toolId: Long, onBack: () -> Unit) {
 
             SectionCard(title = "试运行") {
                 Text(
-                    "用当前表单（含未保存的改动）真跑一次，参数按下面的 JSON 传入",
+                    "使用当前表单和下方参数执行一次；HTTP 工具会发出真实请求。",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -175,7 +175,7 @@ fun ChatScreen(
     val pendingApproval by cn.luoluna.sweven.ai.tools.ToolApproval.pending.collectAsStateWithLifecycle()
     val visibleApproval = pendingApproval?.takeIf { isChatRouteActive && it.ownerId == vm.toolApprovalOwner.id }
     val showTools = currentPicker?.let {
-        it.model.capabilityTools && cn.luoluna.sweven.ai.net.ProviderProtocol.isOpenAiCompatible(it.provider.protocol)
+        it.model.capabilityTools && cn.luoluna.sweven.ai.net.ProviderProtocol.supportsLocalTools(it.provider.protocol)
     } == true
 
     var pickerOpen by remember { mutableStateOf(false) }
@@ -229,7 +229,7 @@ fun ChatScreen(
     var moveTarget by remember { mutableStateOf<ConversationEntity?>(null) }
     // 顶栏点击标题 → 重命名当前会话
     var renameConversationOpen by remember { mutableStateOf(false) }
-    // 抽屉当前选中的分组 tab：null = 「聊天」（默认分组）
+    // 抽屉当前选中的分组：null = 「聊天」（默认分组）
     var selectedFolderTab by remember { mutableStateOf<Long?>(null) }
     // 消息「更多」相关弹层
     var actionMessage by remember { mutableStateOf<MessageEntity?>(null) }

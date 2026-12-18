@@ -110,7 +110,7 @@ fun ToolsCenterScreen(
         ) {
             SectionCard(title = "内置工具") {
                 Text(
-                    "开关即全局默认：新建会话默认勾选这些工具；单个会话可在聊天输入栏的扳手按钮里单独调整。",
+                    "为新会话设置默认工具；可在聊天中单独调整。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp),
@@ -161,27 +161,13 @@ fun ToolsCenterScreen(
                 actions = {
                     InfoIconWithPopup(
                         title = "脚本开发工具",
-                        text = "让模型在聊天里自己造工具：你说「帮我做个 XX 工具」，它就写脚本 → 校验 → 试运行 → 建好，" +
-                            "全程不用离开聊天页。建出来的工具与手动新建的完全一样（同一张表、同一套执行器）。\n\n" +
-                            "动作与确认策略：\n" +
-                            "• create / update / delete：默认弹窗让你确认\n" +
-                            "• list / get / validate：直接执行（只读）\n" +
-                            "• test：在 QuickJS 沙箱里试跑一次\n" +
-                            "• enable / disable：直接生效\n\n" +
-                            "注意：test 会执行模型生成的代码，但沙箱无网络/无 DOM/无文件，10 秒超时；" +
-                            "HTTP 类型的 test 会真实发出请求（可在「设置 → 网络设置 → 网络日志」查看）。",
+                        text = "可在聊天中创建、修改和试运行自定义工具。新建、修改、删除默认需要确认，启用和停用直接生效。\n\n" +
+                            "JS 在沙箱内运行；HTTP 试运行会发出真实请求。",
                     )
                 },
             ) {
                 Text(
-                    "在上面「内置工具」里开启「脚本开发工具」后，就能在聊天里直接说「帮我做个查天气的工具」，" +
-                        "模型会写脚本 → 校验 → 沙箱试运行 → 建好；建出来的工具会出现在下面的自定义工具列表里。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-                Text(
-                    if (scriptDevEnabled) "当前状态：已开启" else "当前状态：未开启（去上面打开开关才能用）",
+                    if (scriptDevEnabled) "已开启" else "未开启 · 可在「内置工具」中启用",
                     style = MaterialTheme.typography.labelMedium,
                     color = if (scriptDevEnabled) {
                         MaterialTheme.colorScheme.primary
@@ -194,7 +180,7 @@ fun ToolsCenterScreen(
                     Column(Modifier.weight(1f)) {
                         Text("写操作免确认", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "开启后 create/update/delete 不再弹窗（仅在完全信任当前模型时建议开启）",
+                            "开启后模型可直接新建、修改或删除工具。仅在信任模型时开启。",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -204,16 +190,6 @@ fun ToolsCenterScreen(
                         onCheckedChange = { app.settings.setScriptToolAutoApprove(it) },
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "当前策略：" + if (scriptAutoApprove) {
-                        "写操作直接落库，无确认弹窗"
-                    } else {
-                        "新建/修改/删除工具时会弹出确认框；只读动作与开关直接执行"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
             SectionCard(
@@ -221,11 +197,7 @@ fun ToolsCenterScreen(
                 actions = {
                     InfoIconWithPopup(
                         title = "联网搜索",
-                        text = "免密钥方案：默认用 Bing 网页抓取，失败自动回退 DuckDuckGo；" +
-                            "自建 SearXNG 实例最稳定（需在实例 settings 里开启 json 格式，公共实例常被限流）。\n\n" +
-                            "只在模型勾选「联网搜索」工具时才会用到；这里改配置立即生效、无需重启。\n" +
-                            "抓取类源可能被风控或改版，失败时工具会返回每个源各自的原因，便于判断是网络问题还是配置问题。\n\n" +
-                            "搜索请求可在「设置 → 网络设置 → 网络日志」里查看。",
+                        text = "聊天中启用「联网搜索」后生效。默认使用 Bing，失败时回退 DuckDuckGo；可在此测试所选来源。",
                     )
                 },
             ) {
@@ -328,8 +300,7 @@ fun ToolsCenterScreen(
                 },
             ) {
                 Text(
-                    "自建 HTTP 请求工具（对接任意 REST API）或 JS 脚本工具（沙箱内跑代码）。" +
-                        "启用后即注册进工具列表并默认勾选进新会话；点条目可编辑，编辑页里可「试运行」验证。",
+                    "启用的 HTTP 或 JS 工具会默认加入新会话。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp),
@@ -393,18 +364,6 @@ fun ToolsCenterScreen(
                 }
             }
 
-            SectionCard(title = "说明") {
-                Text(
-                    buildString {
-                        append("1. 工具调用仅对支持「工具调用」能力的模型生效（模型编辑器里勾选），且厂商协议为 OpenAI 兼容。\n")
-                        append("2. 勾选工具后，模型会在需要时自动调用，整轮调用链会折叠显示在回复里。\n")
-                        append("3. JS 执行器为沙箱执行（无网络、无文件、无 DOM），单次执行最长 10 秒。\n")
-                        append("4. 自定义 HTTP 工具的真实请求会出现在「设置 → 网络设置 → 网络日志」里，便于排查。")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
     }
 

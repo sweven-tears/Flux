@@ -1095,6 +1095,7 @@ fun toGeminiBody(body: JsonObject): JsonObject {
 
 /** 规范 OpenAI 请求体 → 目标协议原生请求体（openai 原样返回） */
 fun toUpstreamBody(protocol: String, body: JsonObject): JsonObject = when (protocol) {
+    ProviderProtocol.OPENAI_RESPONSES -> toResponsesBody(body)
     ProviderProtocol.GEMINI -> toGeminiBody(body)
     ProviderProtocol.ANTHROPIC -> toAnthropicBody(body)
     else -> body
@@ -1216,6 +1217,7 @@ private fun geminiToOpenAiResponse(raw: JsonObject): JsonObject {
 
 /** 原生协议非流式响应归一化为 OpenAI chat completion 形态（openai 原样返回），供测试弹窗与局域网网关复用 */
 fun toOpenAiChatResponse(protocol: String, raw: JsonObject): JsonObject = when (protocol) {
+    ProviderProtocol.OPENAI_RESPONSES -> responsesToChatCompletion(raw)
     ProviderProtocol.GEMINI -> geminiToOpenAiResponse(raw)
     ProviderProtocol.ANTHROPIC -> anthropicToOpenAiResponse(raw)
     else -> raw

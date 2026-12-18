@@ -6,6 +6,8 @@ import java.net.URI
 object ProviderProtocol {
     /** OpenAI 兼容：/chat/completions，Bearer 鉴权 */
     const val OPENAI = "openai"
+    /** OpenAI Responses：/responses，Bearer 鉴权 */
+    const val OPENAI_RESPONSES = "openai_responses"
     /** Gemini 原生：generateContent / streamGenerateContent，x-goog-api-key 鉴权 */
     const val GEMINI = "gemini"
     /** Anthropic 原生：/messages，x-api-key + anthropic-version 鉴权 */
@@ -16,8 +18,12 @@ object ProviderProtocol {
     private val SCHEME_PREFIX = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
     private val PATH_CHARACTERS = Regex("[A-Za-z0-9/._~-]+")
 
-    /** 与请求体、鉴权及响应解析的默认分支一致，未知旧值也沿用 OpenAI 兼容格式。 */
-    fun isOpenAiCompatible(protocol: String): Boolean = protocol != GEMINI && protocol != ANTHROPIC
+    /** 上游是否能直接透传 Chat Completions 格式；未知旧值保持原有兼容行为。 */
+    fun isOpenAiCompatible(protocol: String): Boolean =
+        protocol != OPENAI_RESPONSES && protocol != GEMINI && protocol != ANTHROPIC
+
+    fun supportsLocalTools(protocol: String): Boolean =
+        protocol == OPENAI_RESPONSES || isOpenAiCompatible(protocol)
 
     fun isCustom(protocol: String): Boolean = protocol.startsWith(CUSTOM_PREFIX)
 

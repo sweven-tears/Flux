@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,8 +62,9 @@ fun ProviderListScreen(
     onOpen: (Long) -> Unit,
 ) {
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as App
-    val providers by remember { app.database.providerDao().observeAll() }
-        .collectAsStateWithLifecycle(emptyList())
+    val loadedProviders by remember { app.database.providerDao().observeAll() }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val providers = loadedProviders.orEmpty()
     val models by remember { app.database.modelDao().observeAll() }
         .collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
@@ -70,6 +72,7 @@ fun ProviderListScreen(
     // 拖拽换位后的本地顺序，落库完成前临时覆盖 Flow 数据。
     var localOrder by remember { mutableStateOf<List<ProviderEntity>?>(null) }
     val display = localOrder ?: providers
+    // 导航回来时 LazyListState 已恢复；等 Room 首次发出数据再测量列表，避免被空态项截断索引。
     val listState = rememberLazyListState()
     val reorderState = rememberReorderState(listState) { fromKey, toKey ->
         val from = display.indexOfFirst { it.id == fromKey }
@@ -104,6 +107,10 @@ fun ProviderListScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentAlignment = Alignment.TopCenter,
         ) {
+            if (loadedProviders == null) {
+                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                return@Box
+            }
             LazyColumn(
                 modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
                 state = listState,
@@ -116,18 +123,6 @@ fun ProviderListScreen(
                             modifier = Modifier.padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    "连接你的 AI 世界",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    "统一管理模型连接，让每一次请求各有所长。",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -139,7 +134,7 @@ fun ProviderListScreen(
                             }
                             if (providers.isNotEmpty()) {
                                 Text(
-                                    "$enabledProviders 家厂商已启用 · 连接状态取自最近一次测试",
+                                    "$enabledProviders 家厂商已启用",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -169,14 +164,9 @@ fun ProviderListScreen(
                                     )
                                 }
                                 Text(
-                                    "从第一个连接开始",
+                                    "暂无厂商",
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    "选择预设厂商并填写 API Key，或添加自定义接口。接入后即可拉取模型并开始对话。",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Button(onClick = onAdd, modifier = Modifier.padding(top = 4.dp)) {
                                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -197,7 +187,7 @@ fun ProviderListScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "点击管理模型与密钥 · 长按右侧手柄调整路由顺序",
+                                "长按手柄排序",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

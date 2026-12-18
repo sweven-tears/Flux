@@ -22,12 +22,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material3.AlertDialog
@@ -74,19 +74,13 @@ private val backupTimeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefau
 fun SettingsScreen(
     onBack: () -> Unit,
     onOpenCreations: () -> Unit,
+    onOpenAbout: () -> Unit,
     onOpenNetworkSettings: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val settings = remember { (context.applicationContext as App).settings }
     val backup = remember { BackupManager(context.applicationContext as App) }
     val scope = rememberCoroutineScope()
-    val versionName = remember {
-        try {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
-        } catch (_: Exception) {
-            ""
-        }
-    }
     val imageOpenExternal by settings.imageOpenExternal.collectAsStateWithLifecycle()
     val videoOpenExternal by settings.videoOpenExternal.collectAsStateWithLifecycle()
     val toolMaxRounds by settings.toolMaxRounds.collectAsStateWithLifecycle()
@@ -164,21 +158,6 @@ fun SettingsScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        "让 Flux 更合心意",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                    )
-                    Text(
-                        "连接、创作与数据，都在你的掌控之中。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
                 SectionCard(title = "连接与工具") {
                     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         SettingsLink(
@@ -197,7 +176,7 @@ fun SettingsScreen(
                                 Text("工具调用轮数", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             }
                             Text(
-                                "一次提问内连续调用工具的轮数上限。达到上限后停止继续调用，保留已产生的调用与结果。0 表示不限，由模型自行收敛。",
+                                "限制单次提问的工具调用轮数；0 表示不限。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -210,7 +189,7 @@ fun SettingsScreen(
                 SectionCard(title = "配置与备份") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            "备份厂商、API Key、模型、智能路由、分组预设与路由参数到文件；导入时全量替换当前配置。不包含聊天记录。",
+                            "导入将替换当前配置；备份不含聊天记录。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -241,14 +220,14 @@ fun SettingsScreen(
                         SettingsToggle(
                             icon = Icons.Filled.Image,
                             title = "图片用系统应用打开",
-                            description = "关闭时使用内置预览；开启后交给系统图片查看器。",
+                            description = "关闭时使用内置预览。",
                             checked = imageOpenExternal,
                             onCheckedChange = { settings.setImageOpenExternal(it) },
                         )
                         SettingsToggle(
                             icon = Icons.Filled.PlayCircleOutline,
                             title = "视频用系统应用打开",
-                            description = "关闭时使用内置播放器；开启后交给系统视频播放器。",
+                            description = "关闭时使用内置播放器。",
                             checked = videoOpenExternal,
                             onCheckedChange = { settings.setVideoOpenExternal(it) },
                         )
@@ -256,29 +235,19 @@ fun SettingsScreen(
                         SettingsLink(
                             icon = Icons.Filled.Collections,
                             title = "我的创作",
-                            description = "查看、保存或清理图像与视频；清理后聊天中会显示资源已清理占位。",
+                            description = "查看和保存图像与视频；清理后聊天中仅留占位。",
                             onClick = onOpenCreations,
                         )
                     }
                 }
                 Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp)) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            SettingsIcon(Icons.Filled.AutoAwesome)
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Flux", style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                                Text("版本 $versionName", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Text(
-                            "局域网聚合路由网关与 AI 聊天客户端。将手机上的模型厂商聚合为 OpenAI 兼容接口，供局域网设备调用，也可直接在本机对话。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    SettingsLink(
+                        icon = Icons.Filled.Info,
+                        title = "关于",
+                        description = "版本与离线使用指南",
+                        onClick = onOpenAbout,
+                        modifier = Modifier.padding(20.dp),
+                    )
                 }
             }
         }
@@ -426,9 +395,15 @@ private fun SettingsIcon(icon: ImageVector) {
 }
 
 @Composable
-private fun SettingsLink(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
+private fun SettingsLink(
+    icon: ImageVector,
+    title: String,
+    description: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).then(modifier),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(

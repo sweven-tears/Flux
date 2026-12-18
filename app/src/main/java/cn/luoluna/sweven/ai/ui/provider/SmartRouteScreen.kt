@@ -233,8 +233,7 @@ fun SmartRouteScreen(onBack: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text("路由分组", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "同族模型（跨厂商/版本号）聚为一组，对外暴露为 flux-模型名，组内自动切换；" +
-                                    "也可自定义组名建组后自由添加成员",
+                                "对外提供 flux-组名，组内按优先级切换。",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -247,7 +246,7 @@ fun SmartRouteScreen(onBack: () -> Unit) {
                 if (groups.isEmpty()) {
                     item(key = "groups_empty") {
                         Text(
-                            "还没有路由分组。点上方 + 搜索模型 id 快捷归组，或输入自定义组名建组后自由添加成员。",
+                            "点 + 新建路由分组。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp),
@@ -640,8 +639,7 @@ private fun RouteParamsSheet(
         ) {
             Text("路由参数", style = MaterialTheme.typography.titleMedium)
             Text(
-                "对本机聊天与局域网网关的路由分组、聚合模型同时生效；" +
-                    "局域网设备的响应模式在「局域网 → 已授权设备」页按设备单独设置。",
+                "本机与网关共享路由参数；设备响应模式可在「设备管理」单独设置。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
@@ -650,7 +648,7 @@ private fun RouteParamsSheet(
                 Column(Modifier.weight(1f)) {
                     Text("响应模式（本机聊天）", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "极速/聊天/随缘三档，决定等待首个字输出多久就切换候选",
+                        "决定首字等待时间。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -664,7 +662,7 @@ private fun RouteParamsSheet(
                     Column(Modifier.weight(1f)) {
                         Text("极速首字超时", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "首轮门槛，超时候选只记「慢」，下轮放宽后仍会尝试",
+                            "首轮超时后，下轮仍可尝试。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -690,7 +688,7 @@ private fun RouteParamsSheet(
                 Column(Modifier.weight(1f)) {
                     Text("冷却阈值", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "候选连续失败达到次数后进入冷却，排序时垫底兜底",
+                        "连续失败达到该次数后，候选进入冷却。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -853,8 +851,7 @@ private fun GroupGapSheet(
         ) {
             Text("短板明细 · ${group.routeName}", style = MaterialTheme.typography.titleMedium)
             Text(
-                "对外能力取启用成员的交集：某项只有全员支持才会声明。" +
-                    "禁用短板成员或点「调整能力」补齐后，交集自动回升。",
+                "只有启用成员都支持的能力才会对外声明。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -1059,8 +1056,7 @@ private fun AddGroupSheet(
         ) {
             Text("新建路由分组", style = MaterialTheme.typography.titleMedium)
             Text(
-                "搜索模型 id 快捷归组（同族自动聚并），或输入自定义组名建组后自由添加成员；" +
-                    "对外暴露为 flux-组名，组内按成员顺序自动切换。",
+                "搜索模型 ID 归组，或自定义组名后添加成员。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -1327,8 +1323,7 @@ private fun AddGroupMembersSheet(
             modifier = Modifier.padding(horizontal = 16.dp),
         )
         Text(
-            "同族匹配的模型已预选，确认即一并加入；也可在全部模型里手动勾选任意模型入组" +
-                "（成员顺序即组内切换优先级，入组后可在成员列表长按拖动调整）。",
+            "同族模型已预选，也可手动勾选。入组后长按拖动可调整优先级。",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier

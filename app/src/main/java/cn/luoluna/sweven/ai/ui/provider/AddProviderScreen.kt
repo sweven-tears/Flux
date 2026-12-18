@@ -5,14 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -45,7 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -73,6 +70,7 @@ fun AddProviderScreen(
 
     var alias by rememberSaveable { mutableStateOf("") }
     var baseUrl by rememberSaveable { mutableStateOf("") }
+    var protocol by rememberSaveable { mutableStateOf(ProviderProtocol.OPENAI) }
     var remark by rememberSaveable { mutableStateOf("") }
     var keyAlias by rememberSaveable { mutableStateOf("默认 Key") }
     var apiKey by rememberSaveable { mutableStateOf("") }
@@ -88,6 +86,7 @@ fun AddProviderScreen(
         selectedPresetId = id
         if (alias.isBlank() || Presets.all.any { it.name == alias }) alias = preset.name
         baseUrl = preset.baseUrl
+        protocol = preset.protocol
         testResult = null
         formError = null
     }
@@ -121,22 +120,17 @@ fun AddProviderScreen(
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = mode == 0,
-                    onClick = { mode = 0; selectedPresetId = null },
+                    onClick = { if (mode != 0) { mode = 0; selectedPresetId = null } },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
                 ) { Text("预设厂商") }
                 SegmentedButton(
                     selected = mode == 1,
-                    onClick = { mode = 1; selectedPresetId = null },
+                    onClick = { if (mode != 1) { mode = 1; selectedPresetId = null } },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                ) { Text("自定义") }
+                ) { Text("手动填写") }
             }
 
             if (mode == 0) {
-                Text(
-                    "选择预设厂商（Base URL 已预填，只需填 API Key）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -154,7 +148,6 @@ fun AddProviderScreen(
                 value = alias,
                 onValueChange = { alias = it },
                 label = { Text("厂商别名 *") },
-                supportingText = { Text("聚合模型将显示为「别名/模型名」") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -163,15 +156,18 @@ fun AddProviderScreen(
                 onValueChange = { baseUrl = it; testResult = null },
                 label = { Text("Base URL *") },
                 placeholder = { Text("https://api.example.com/v1") },
-                supportingText = { Text("OpenAI 兼容地址，通常填写到 /v1（智谱为 /v4）") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
+            )
+            ProviderProtocolSelector(
+                protocol = protocol,
+                baseUrl = baseUrl,
+                onProtocolChange = { protocol = it; testResult = null; formError = null },
             )
             OutlinedTextField(
                 value = remark,
                 onValueChange = { remark = it },
                 label = { Text("备注") },
-                supportingText = { Text("可选，记录计费方式、额度、注意事项等") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -179,7 +175,6 @@ fun AddProviderScreen(
                 value = keyAlias,
                 onValueChange = { keyAlias = it },
                 label = { Text("API Key 别名") },
-                supportingText = { Text("保存后可在详情页添加多个 Key 并随时切换") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -201,14 +196,9 @@ fun AddProviderScreen(
                 OutlinedButton(
                     onClick = {
                         testing = true
-                        val url = baseUrl
+                        val url = baseUrl.trim()
                         val key = apiKey.ifBlank { null }
-                        val proto = if (mode == 0) {
-                            selectedPresetId?.let { id -> Presets.all.firstOrNull { it.id == id }?.protocol }
-                                ?: ProviderProtocol.OPENAI
-                        } else {
-                            ProviderProtocol.OPENAI
-                        }
+                        val proto = protocol
                         scope.launch {
                             testResult = app.providerClient.testConnection(url, key, protocol = proto)
                             testing = false
@@ -235,16 +225,22 @@ fun AddProviderScreen(
                             formError = "请填写厂商别名和 Base URL"
                             return@Button
                         }
+                        val finalProtocol = protocol
+                        if (ProviderProtocol.isCustom(finalProtocol)) {
+                            runCatching { ProviderProtocol.openAiChatUrl(finalUrl, finalProtocol) }.exceptionOrNull()?.let {
+                                formError = it.message
+                                return@Button
+                            }
+                        }
                         saving = true
                         scope.launch {
                             val dup = app.database.providerDao().countAliasExcluding(finalAlias, 0)
                             if (dup > 0) {
-                                formError = "别名「$finalAlias」已存在，请换一个（局域网路由用别名区分厂商）"
+                                formError = "厂商别名「$finalAlias」已存在"
                                 saving = false
                                 return@launch
                             }
                             val isPreset = mode == 0 && selectedPresetId != null
-                            val preset = selectedPresetId?.let { id -> Presets.all.firstOrNull { it.id == id } }
                             val nextSort = app.database.providerDao().all().maxOfOrNull { it.sortOrder } ?: -1
                             val providerId = app.database.providerDao().insert(
                                 ProviderEntity(
@@ -253,8 +249,7 @@ fun AddProviderScreen(
                                     remark = remark.trim().ifBlank { null },
                                     isPreset = isPreset,
                                     presetId = if (isPreset) selectedPresetId else null,
-                                    protocol = if (isPreset) preset?.protocol ?: ProviderProtocol.OPENAI
-                                    else ProviderProtocol.OPENAI,
+                                    protocol = finalProtocol,
                                     sortOrder = nextSort + 1,
                                 )
                             )

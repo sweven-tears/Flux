@@ -62,8 +62,7 @@ fun NetworkSettingsScreen(
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
-                    "网络请求的默认 User-Agent；留空或清空后使用：$defaultUserAgent。" +
-                        "模型或工具显式配置的 User-Agent 请求头优先。",
+                    "留空使用默认值；单独配置的 User-Agent 优先。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -83,7 +82,7 @@ fun NetworkSettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("记录请求日志", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "记录每次局域网请求的设备、模型、耗时与用量，供「局域网 → 请求日志」页查看",
+                            "在「局域网 → 设备管理」中查看。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -102,8 +101,7 @@ fun NetworkSettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("记录全局网络日志", style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "记录 App 发出的每条网络请求（聊天/模型列表/生图/视频任务等）的" +
-                                "地址、请求头、请求体与响应；流式响应记录帧原文前缀",
+                            "记录出站请求和响应，可能包含聊天内容。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -120,14 +118,7 @@ fun NetworkSettingsScreen(
                         .fillMaxWidth()
                         .clickable(onClick = onOpenNetworkLog),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("查看网络日志", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "按时间倒序查看每条请求详情，JSON 可视化展开折叠",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text("查看网络日志", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Icon(
                         Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = null,

@@ -8,16 +8,19 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,11 +30,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -49,6 +60,7 @@ data class SwipeAction(
 /**
  * 左滑露出操作按钮的容器（各列表页统一实现，以厂商详情页模型行为基准）：
  * - 动作按钮为圆角色块（图标 + 文字），宽度 [actionWidth]，多块之间留缝；
+ * - 透明前景也只露出滑开的部分：被完全遮挡的动作不进入组合或无障碍树；
  * - 单个 Animatable 跟手横移，松手按过半阈值决定开/合；
  * - [isOpen]/[onOpenChange] 由外部提升状态，保证同一时间至多一行滑开；
  *   调用方另负责滚动列表时把 openId 置空（自动收回）；
@@ -64,47 +76,48 @@ fun SwipeRevealActions(
     content: @Composable () -> Unit,
 ) {
     val gap = 6.dp
-    val revealWidth = actionWidth * actions.size + gap * (actions.size - 1).coerceAtLeast(0)
-    val revealPx = with(LocalDensity.current) { revealWidth.toPx() }
+    val density = LocalDensity.current
+    val actionWidthPx = with(density) { actionWidth.roundToPx() }
+    val gapPx = with(density) { gap.roundToPx() }
+    val revealPx = (actionWidthPx * actions.size + gapPx * (actions.size - 1).coerceAtLeast(0)).toFloat()
     val scope = rememberCoroutineScope()
     val offsetX = remember { Animatable(0f) }
     var dragging by remember { mutableStateOf(false) }
 
-    LaunchedEffect(isOpen) {
+    LaunchedEffect(isOpen, revealPx) {
         if (!dragging) offsetX.animateTo(if (isOpen) -revealPx else 0f, tween(200))
     }
 
     Box(modifier) {
-        // 背景：滑开后露出的动作按钮（右对齐，各自圆角色块）
-        Row(
-            Modifier.matchParentSize(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            actions.forEachIndexed { index, action ->
-                if (index > 0) Spacer(Modifier.width(gap))
-                Box(
-                    Modifier
-                        .width(actionWidth)
-                        .fillMaxHeight()
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(action.container)
-                        .clickable {
-                            onOpenChange(false)
-                            action.onClick()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+        BoxWithConstraints(Modifier.matchParentSize()) {
+            // 与前景使用同一像素偏移，圆角内的透明区域也不会漏出动作。
+            val exposedPx = (-offsetX.value.roundToInt()).coerceIn(0, constraints.maxWidth)
+            if (exposedPx > 0) {
+                val viewConfiguration = LocalViewConfiguration.current
+                val actionViewConfiguration = remember(viewConfiguration) {
+                    object : ViewConfiguration by viewConfiguration {
+                        // 部分露出时，避免 Compose 的最小点击热区扩到被覆盖的区域。
+                        override val minimumTouchTargetSize = DpSize.Zero
+                    }
+                }
+                CompositionLocalProvider(LocalViewConfiguration provides actionViewConfiguration) {
+                    Row(
+                        Modifier.matchParentSize(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(action.icon, contentDescription = action.label, tint = action.content)
-                        Text(
-                            action.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = action.content,
-                        )
+                        actions.forEachIndexed { index, action ->
+                            val distanceFromEnd = (actions.lastIndex - index) * (actionWidthPx + gapPx)
+                            val widthPx = (exposedPx - distanceFromEnd).coerceIn(0, actionWidthPx)
+                            if (widthPx > 0) {
+                                val exposedWidth = if (widthPx == actionWidthPx) actionWidth else with(density) { widthPx.toDp() }
+                                ExposedSwipeAction(action, actionWidth, exposedWidth) {
+                                    onOpenChange(false)
+                                    action.onClick()
+                                }
+                                if (index < actions.lastIndex) Spacer(Modifier.width(gap))
+                            }
+                        }
                     }
                 }
             }
@@ -147,6 +160,40 @@ fun SwipeRevealActions(
                 },
         ) {
             content()
+        }
+    }
+}
+
+@Composable
+private fun ExposedSwipeAction(
+    action: SwipeAction,
+    fullWidth: Dp,
+    exposedWidth: Dp,
+    onClick: () -> Unit,
+) {
+    val shape = MaterialTheme.shapes.medium
+    Box(
+        Modifier
+            .width(exposedWidth)
+            .fillMaxHeight()
+            .then(if (exposedWidth == fullWidth) Modifier.clip(shape) else Modifier.clipToBounds())
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = action.label },
+    ) {
+        // 保持按钮原尺寸并从尾端裁切，图标和文字随侧滑逐渐露出而不被挤压。
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .wrapContentWidth(align = Alignment.End, unbounded = true)
+                .width(fullWidth)
+                .clip(shape)
+                .background(action.container)
+                .clearAndSetSemantics {},
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(action.icon, contentDescription = null, tint = action.content)
+            Text(action.label, style = MaterialTheme.typography.labelMedium, color = action.content)
         }
     }
 }

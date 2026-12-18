@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -54,7 +55,10 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.HideImage
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
@@ -81,7 +85,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -104,14 +107,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,6 +130,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
 import cn.luoluna.sweven.ai.data.db.ConversationEntity
+import cn.luoluna.sweven.ai.data.db.FolderEntity
 import cn.luoluna.sweven.ai.data.db.MessageEntity
 import cn.luoluna.sweven.ai.data.db.PresetEntity
 import cn.luoluna.sweven.ai.data.db.Role
@@ -170,6 +182,53 @@ object ChatUiDefaults {
 
     @Composable
     fun Drawer(env: ChatUiEnv) {
+        var searchOpen by remember { mutableStateOf(false) }
+        var searchFocused by remember { mutableStateOf(false) }
+        var manageOpen by remember { mutableStateOf(false) }
+        var groupExpanded by remember { mutableStateOf(true) }
+        var showAllByFolder by remember { mutableStateOf(emptySet<Long?>()) }
+        var now by remember { mutableStateOf(System.currentTimeMillis()) }
+        val focusRequester = remember { FocusRequester() }
+        val focusManager = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        val closeSearch: () -> Unit = {
+            if (searchFocused) {
+                keyboard?.hide()
+                focusManager.clearFocus()
+            }
+            searchOpen = false
+            env.vm.setSearchQuery("")
+        }
+        val openConversation: (Long) -> Unit = { id ->
+            closeSearch()
+            env.vm.selectConversation(id)
+            env.scope.launch { env.drawerState.close() }
+        }
+        val newConversation: (Long?) -> Unit = { folderId ->
+            closeSearch()
+            env.vm.newConversation(folderId)
+            env.scope.launch { env.drawerState.close() }
+        }
+        val folderId = env.selectedFolderTab
+        val activeFolder = folderId?.takeIf { id -> env.drawer.folders.any { it.id == id } }
+        LaunchedEffect(folderId, activeFolder) {
+            if (folderId != activeFolder) {
+                env.onSelectFolderTab(null)
+                groupExpanded = true
+                showAllByFolder = showAllByFolder - folderId
+            }
+        }
+        LaunchedEffect(env.drawerState.isOpen) {
+            if (env.drawerState.isOpen) {
+                while (true) {
+                    now = System.currentTimeMillis()
+                    delay(30_000L)
+                }
+            } else if (searchOpen) {
+                closeSearch()
+            }
+        }
+
         ModalDrawerSheet(
             modifier = Modifier
                 .glassPanel(shape = RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
@@ -182,214 +241,80 @@ object ChatUiDefaults {
             drawerContainerColor = Color.Transparent,
             drawerTonalElevation = 0.dp,
         ) {
-            // 用户资料区：轻玻璃卡片，点击编辑
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                shape = RoundedCornerShape(22.dp),
-                onClick = env.editUserProfile,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                ) {
-                    cn.luoluna.sweven.ai.ui.chat.UserAvatar(
-                        name = env.userName,
-                        avatarDataUrl = env.userAvatar,
-                        size = 42.dp,
-                    )
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(
-                            env.userName?.ifBlank { null } ?: "我",
-                            style = MaterialTheme.typography.titleSmall,
-                        )
-                        Text(
-                            "个人空间 · 点击编辑资料",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp),
             ) {
-                Text("对话", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = env.showNewFolder) {
-                    Icon(Icons.Filled.Folder, contentDescription = "新建文件夹")
-                }
-                IconButton(onClick = {
-                    env.vm.newConversation(env.selectedFolderTab)
-                    env.scope.launch { env.drawerState.close() }
-                }) { Icon(Icons.Filled.Add, contentDescription = "新建对话") }
-            }
-            OutlinedTextField(
-                value = env.searchQuery,
-                onValueChange = { env.vm.setSearchQuery(it) },
-                placeholder = {
-                    Text("搜索对话与消息…", style = MaterialTheme.typography.bodySmall)
-                },
-                leadingIcon = {
+                Text("工作区", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = { if (searchOpen) closeSearch() else searchOpen = true }) {
                     Icon(
-                        Icons.Filled.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                        contentDescription = if (searchOpen) "关闭搜索" else "搜索对话",
                     )
-                },
-                trailingIcon = {
-                    if (env.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { env.vm.setSearchQuery("") }) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "清空搜索",
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                }
+                Box {
+                    IconButton(onClick = { manageOpen = true }) {
+                        Icon(Icons.Filled.Settings, contentDescription = "工作区管理")
                     }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            )
-            // 分组横向 tab：「聊天」（默认分组）+ 各文件夹
-            LaunchedEffect(env.drawer.folders, env.selectedFolderTab) {
-                if (env.selectedFolderTab != null && env.drawer.folders.none { it.id == env.selectedFolderTab }) {
-                    env.onSelectFolderTab(null)
+                    DropdownMenu(expanded = manageOpen, onDismissRequest = { manageOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("新建文件夹") },
+                            onClick = {
+                                manageOpen = false
+                                closeSearch()
+                                env.showNewFolder()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("设置") },
+                            onClick = {
+                                manageOpen = false
+                                closeSearch()
+                                env.scope.launch { env.drawerState.close() }
+                                env.onOpenSettings()
+                            },
+                        )
+                    }
+                }
+                IconButton(onClick = { newConversation(activeFolder.takeIf { groupExpanded }) }) {
+                    Icon(Icons.Filled.Add, contentDescription = "新会话")
                 }
             }
-            if (env.searchQuery.isBlank()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (searchOpen) {
+                OutlinedTextField(
+                    value = env.searchQuery,
+                    onValueChange = env.vm::setSearchQuery,
+                    placeholder = { Text("搜索对话与消息…", style = MaterialTheme.typography.bodySmall) },
+                    trailingIcon = {
+                        if (env.searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { env.vm.setSearchQuery("") }) {
+                                Icon(Icons.Filled.Close, contentDescription = "清空关键词", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                ) {
-                    val defaultConvs = env.drawer.conversationsByFolder[null].orEmpty()
-                    FolderTab(
-                        label = "聊天",
-                        icon = Icons.AutoMirrored.Filled.Chat,
-                        count = defaultConvs.size,
-                        selected = env.selectedFolderTab == null,
-                        onClick = { env.onSelectFolderTab(null) },
-                    )
-                    env.drawer.folders.forEach { folder ->
-                        FolderTab(
-                            label = folder.name,
-                            icon = Icons.Filled.Folder,
-                            count = env.drawer.conversationsByFolder[folder.id].orEmpty().size +
-                                env.drawer.presetsByFolder[folder.id].orEmpty().size,
-                            selected = env.selectedFolderTab == folder.id,
-                            onClick = { env.onSelectFolderTab(folder.id) },
-                        )
-                    }
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { searchFocused = it.hasFocus },
+                )
+                LaunchedEffect(Unit) {
+                    focusRequester.requestFocus()
+                    keyboard?.show()
                 }
-                HorizontalDivider()
-                // 当前分组内容：文件夹 tab 先列预设对话，再列普通会话
-                var folderMenuOpen by remember { mutableStateOf(false) }
-                env.selectedFolderTab?.let { folderId ->
-                    env.drawer.folders.firstOrNull { it.id == folderId }?.let { folder ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp),
-                        ) {
-                            Text(
-                                folder.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 1,
-                            )
-                            TextButton(onClick = { env.editPreset(folder.id, null) }) {
-                                Text("新建预设", style = MaterialTheme.typography.labelMedium)
-                            }
-                            Box {
-                                IconButton(onClick = { folderMenuOpen = true }) {
-                                    Icon(
-                                        Icons.Filled.MoreVert,
-                                        contentDescription = "文件夹菜单",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                DropdownMenu(
-                                    expanded = folderMenuOpen,
-                                    onDismissRequest = { folderMenuOpen = false },
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("重命名文件夹") },
-                                        onClick = {
-                                            folderMenuOpen = false
-                                            env.renameFolder(folder)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("删除文件夹") },
-                                        onClick = {
-                                            folderMenuOpen = false
-                                            env.deleteFolder(folder)
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                    val tabId = env.selectedFolderTab
-                    val tabConvs = env.drawer.conversationsByFolder[tabId].orEmpty()
-                    if (tabId != null) {
-                        items(env.drawer.presetsByFolder[tabId].orEmpty(), key = { "preset-${it.id}" }) { preset ->
-                            PresetDrawerItem(
-                                preset = preset,
-                                onUse = {
-                                    env.vm.startFromPreset(preset)
-                                    env.scope.launch { env.drawerState.close() }
-                                },
-                                onEdit = { env.editPreset(tabId, preset) },
-                            )
-                        }
-                    }
-                    items(tabConvs, key = { it.id }) { conv ->
-                        ConversationDrawerItem(
-                            conv = conv,
-                            selected = conv.id == env.current?.id,
-                            onSelect = {
-                                env.vm.selectConversation(conv.id)
-                                env.scope.launch { env.drawerState.close() }
-                            },
-                            onMove = { env.moveConversation(conv) },
-                            onDelete = { env.vm.deleteConversation(conv.id) },
-                        )
-                    }
-                    if (tabConvs.isEmpty() && env.selectedFolderTab == null) {
-                        item(key = "empty-hint") {
-                            Text(
-                                "暂无会话，点击右上角 + 新建",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            )
-                        }
-                    }
-                    item(key = "bottom-space") { Spacer(Modifier.height(24.dp)) }
-                }
-            } else {
-                // 搜索模式：全局命中结果（标题或消息内容），忽略文件夹分组
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+            }
+            HorizontalDivider()
+            if (searchOpen && env.searchQuery.isNotBlank()) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
                     items(env.searchResults, key = { it.conversation.id }) { hit ->
                         SearchHitItem(
                             hit = hit,
                             folderName = env.drawer.folders
                                 .firstOrNull { it.id == hit.conversation.folderId }?.name,
                             selected = hit.conversation.id == env.current?.id,
-                            onClick = {
-                                env.vm.selectConversation(hit.conversation.id)
-                                env.scope.launch { env.drawerState.close() }
-                            },
+                            onClick = { openConversation(hit.conversation.id) },
                         )
                     }
                     if (env.searchResults.isEmpty()) {
@@ -402,19 +327,100 @@ object ChatUiDefaults {
                             )
                         }
                     }
-                    item(key = "search-bottom-space") { Spacer(Modifier.height(24.dp)) }
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
+                    // 默认分组始终存在；其他行来自真实文件夹数据。
+                    val groups: List<FolderEntity?> = listOf(null) + env.drawer.folders
+                    groups.forEach { folder ->
+                        val groupId = folder?.id
+                        val groupKey = groupId?.toString() ?: "default"
+                        val expanded = groupExpanded && groupId == activeFolder
+                        val conversations = env.drawer.conversationsByFolder[groupId].orEmpty()
+                        val presets = groupId?.let { env.drawer.presetsByFolder[it] }.orEmpty()
+                        item(key = "folder-$groupKey") {
+                            WorkspaceFolderRow(
+                                folder = folder,
+                                expanded = expanded,
+                                conversationCount = conversations.size,
+                                onToggle = {
+                                    if (groupId == activeFolder) {
+                                        groupExpanded = !groupExpanded
+                                    } else {
+                                        env.onSelectFolderTab(groupId)
+                                        groupExpanded = true
+                                    }
+                                },
+                                onNewPreset = { if (groupId != null) env.editPreset(groupId, null) },
+                                onRename = { if (folder != null) env.renameFolder(folder) },
+                                onDelete = { if (folder != null) env.deleteFolder(folder) },
+                            )
+                        }
+                        if (expanded) {
+                            item(key = "new-$groupKey") {
+                                WorkspaceChildAction("新会话", Icons.Filled.Add) { newConversation(groupId) }
+                            }
+                            items(presets, key = { "preset-${it.id}" }) { preset ->
+                                PresetDrawerItem(
+                                    preset = preset,
+                                    onUse = {
+                                        closeSearch()
+                                        env.vm.startFromPreset(preset)
+                                        env.scope.launch { env.drawerState.close() }
+                                    },
+                                    onEdit = { env.editPreset(preset.folderId, preset) },
+                                )
+                            }
+                            val showAll = groupId in showAllByFolder
+                            val visibleConversations = if (showAll) conversations else conversations.take(5)
+                            items(visibleConversations, key = { "conversation-${it.id}" }) { conversation ->
+                                ConversationDrawerItem(
+                                    conv = conversation,
+                                    selected = conversation.id == env.current?.id,
+                                    now = now,
+                                    onSelect = { openConversation(conversation.id) },
+                                    onMove = { env.moveConversation(conversation) },
+                                    onDelete = { env.vm.deleteConversation(conversation.id) },
+                                )
+                            }
+                            if (conversations.size > 5) {
+                                item(key = "more-$groupKey") {
+                                    WorkspaceChildAction(
+                                        label = if (showAll) "收起其余会话" else "展开其余 ${conversations.size - 5} 个会话",
+                                        icon = if (showAll) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                                    ) {
+                                        showAllByFolder = if (showAll) showAllByFolder - groupId else showAllByFolder + groupId
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             HorizontalDivider()
-            NavigationDrawerItem(
-                icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                label = { Text("设置") },
-                selected = false,
-                onClick = {
-                    env.scope.launch { env.drawerState.close() }
-                    env.onOpenSettings()
-                },
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+                    .clickable(role = SemanticRole.Button, onClickLabel = "编辑个人资料", onClick = {
+                        closeSearch()
+                        env.editUserProfile()
+                    })
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 16.dp),
+            ) {
+                cn.luoluna.sweven.ai.ui.chat.UserAvatar(
+                    name = env.userName,
+                    avatarDataUrl = env.userAvatar,
+                    size = 28.dp,
+                )
+                Text(
+                    env.userName?.ifBlank { null } ?: "我",
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 10.dp),
+                )
+            }
         }
     }
 
@@ -606,7 +612,7 @@ object ChatUiDefaults {
                 modifier = Modifier.padding(top = 2.dp),
             )
             Text(
-                if (env.currentTarget == null) "对话、探索、创作。选择一个模型，让想法自然流动。"
+                if (env.currentTarget == null) "选择模型后开始对话。"
                 else "把复杂问题讲清楚，让每一个想法更进一步。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1852,58 +1858,102 @@ object ChatUiDefaults {
         }
     }
 
-    /** 抽屉分组横向 tab 的胶囊按钮 */
+    /** 工作区树的一级分组行；文件夹操作与展开按钮各自保留独立的触摸目标。 */
     @Composable
-    fun FolderTab(
-        label: String,
-        icon: ImageVector,
-        count: Int,
-        selected: Boolean,
-        onClick: () -> Unit,
+    private fun WorkspaceFolderRow(
+        folder: FolderEntity?,
+        expanded: Boolean,
+        conversationCount: Int,
+        onToggle: () -> Unit,
+        onNewPreset: () -> Unit,
+        onRename: () -> Unit,
+        onDelete: () -> Unit,
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = if (selected) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant
-            },
-            modifier = Modifier
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(onClick = onClick),
+        var menuOpen by remember { mutableStateOf(false) }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
+                modifier = Modifier.weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = SemanticRole.Button, onClick = onToggle)
+                    .semantics { stateDescription = if (expanded) "已展开" else "已收起" }
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 12.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
-                    icon,
+                    if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = if (selected) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Icon(
+                    if (expanded) Icons.Filled.FolderOpen else Icons.Filled.Folder,
+                    contentDescription = null,
+                    tint = if (expanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
                 Text(
-                    label,
+                    folder?.name ?: "聊天",
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (selected) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
                     maxLines = 1,
-                    modifier = Modifier.padding(start = 6.dp),
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    "$count",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
+                if (conversationCount > 0) {
+                    Text(
+                        conversationCount.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+            if (folder != null) {
+                Box {
+                    IconButton(onClick = { menuOpen = true }) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = "${folder.name} 文件夹菜单",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("新建预设") },
+                            onClick = { menuOpen = false; onNewPreset() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("重命名文件夹") },
+                            onClick = { menuOpen = false; onRename() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("删除文件夹") },
+                            onClick = { menuOpen = false; onDelete() },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun WorkspaceChildAction(label: String, icon: ImageVector, onClick: () -> Unit) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+                .padding(start = 36.dp, end = 8.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = SemanticRole.Button, onClick = onClick)
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 8.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
     }
 
@@ -1916,28 +1966,36 @@ object ChatUiDefaults {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onUse)
-                .padding(start = 24.dp, end = 8.dp),
+                .fillMaxWidth().padding(start = 36.dp, end = 8.dp),
         ) {
-            Icon(
-                Icons.Filled.PlayArrow,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Column(Modifier.weight(1f).padding(start = 10.dp, top = 8.dp, bottom = 8.dp)) {
-                Text(preset.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                Text(
-                    if (preset.systemPrompt != null) "预设 · 含系统提示词" else "预设",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = SemanticRole.Button, onClickLabel = "使用预设", onClick = onUse)
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 8.dp),
+            ) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
                 )
+                Text(
+                    preset.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text("预设", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = onEdit) {
                 Icon(
                     Icons.Filled.Edit,
-                    contentDescription = "编辑预设",
+                    contentDescription = "编辑预设 ${preset.name}",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp),
                 )
@@ -1960,30 +2018,31 @@ object ChatUiDefaults {
             folderName != null -> "「$folderName」中的对话"
             else -> "标题命中"
         }
-        GlassCard(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            shape = RoundedCornerShape(20.dp),
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surface,
-            onClick = onClick,
+                .padding(horizontal = 8.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                .clickable(role = SemanticRole.Button, onClick = onClick)
+                .semantics { this.selected = selected }
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Text(
-                    hit.conversation.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            Text(
+                hit.conversation.title.ifBlank { "未命名会话" },
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 
@@ -1994,65 +2053,83 @@ object ChatUiDefaults {
         onSelect: () -> Unit,
         onMove: () -> Unit,
         onDelete: () -> Unit,
+        now: Long = System.currentTimeMillis(),
     ) {
         var menuOpen by remember { mutableStateOf(false) }
-        GlassCard(
+        val title = conv.title.ifBlank { "未命名会话" }
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            shape = RoundedCornerShape(20.dp),
-            containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surface,
-            onClick = onSelect,
+                .padding(start = 36.dp, end = 8.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.padding(start = 12.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                modifier = Modifier.weight(1f)
+                    .clickable(role = SemanticRole.Button, onClickLabel = "打开会话", onClick = onSelect)
+                    .semantics { this.selected = selected }
+                    .heightIn(min = 48.dp)
+                    .padding(start = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.Chat,
                     contentDescription = null,
                     tint = if (selected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(14.dp),
                 )
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        conv.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    relativeConversationTime(conv.updatedAt, now),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "$title 会话菜单",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
                     )
-                    if (selected) {
-                        Text(
-                            "当前对话",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
                 }
-                Box {
-                    IconButton(onClick = { menuOpen = true }) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = "会话菜单",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("移动到文件夹…") },
-                            onClick = { menuOpen = false; onMove() },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("删除对话") },
-                            onClick = { menuOpen = false; onDelete() },
-                        )
-                    }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("移动到文件夹…") },
+                        onClick = { menuOpen = false; onMove() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("删除对话") },
+                        onClick = { menuOpen = false; onDelete() },
+                    )
                 }
             }
+        }
+    }
+
+    private fun relativeConversationTime(updatedAt: Long, now: Long): String {
+        val minutes = (now - updatedAt).coerceAtLeast(0) / 60_000
+        val hours = minutes / 60
+        val days = hours / 24
+        return when {
+            minutes == 0L -> "刚刚"
+            hours == 0L -> "${minutes}分钟前"
+            days == 0L -> "${hours}小时前"
+            days < 7 -> "${days}天前"
+            days < 30 -> "${days / 7}周前"
+            days < 365 -> "${days / 30}个月前"
+            else -> "${days / 365}年前"
         }
     }
 

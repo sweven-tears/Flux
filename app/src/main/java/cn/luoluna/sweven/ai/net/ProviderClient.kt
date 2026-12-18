@@ -68,6 +68,7 @@ sealed interface ChatEvent {
 /**
  * 调用模型厂商接口，按厂商协议分发：
  * - openai：{base}/chat/completions、{base}/models，Bearer 鉴权
+ * - openai_responses：{base}/responses、{base}/models，Bearer 鉴权
  * - gemini：{base}/models/{model}:streamGenerateContent、{base}/models，x-goog-api-key 鉴权
  * - anthropic：{base}/messages、{base}/models，x-api-key + anthropic-version 鉴权
  *
@@ -238,6 +239,7 @@ class ProviderClient {
                 "$base/models/$model:$action"
             }
             ProviderProtocol.ANTHROPIC -> "$base/messages"
+            ProviderProtocol.OPENAI_RESPONSES -> "$base/responses"
             else -> ProviderProtocol.openAiChatUrl(baseUrl, protocol)
         }
         val jsonBody = toUpstreamBody(protocol, body).toString()
@@ -334,12 +336,24 @@ class ProviderClient {
                 return@flow
             }
             val toolCalls = ToolCallAccumulator()
+            val responsesStream = if (protocol == ProviderProtocol.OPENAI_RESPONSES) ResponsesStream() else null
             loop@ while (true) {
                 val line = source.readUtf8Line() ?: break
                 if (!line.startsWith("data:")) continue
                 val payload = line.substring(5).trim()
                 if (payload.isEmpty()) continue
                 when (protocol) {
+                    ProviderProtocol.OPENAI_RESPONSES -> {
+                        val events = responsesStream!!.accept(payload)
+                        for (event in events) {
+                            if (event is ChatEvent.Failed) {
+                                emit(ChatEvent.Failed(event.message, knownSecrets = extractRequestApiKey(r.request)))
+                                return@flow
+                            }
+                            if (event == ChatEvent.Done) break@loop
+                            emit(event)
+                        }
+                    }
                     ProviderProtocol.GEMINI -> {
                         val chunk = parseGeminiChunk(payload)
                         if (chunk.error != null) {
@@ -375,6 +389,10 @@ class ProviderClient {
                         parseOpenAiUsage(payload)?.let { emit(ChatEvent.Usage(it)) }
                     }
                 }
+            }
+            if (responsesStream != null && !responsesStream.finished) {
+                emit(ChatEvent.Failed("Responses 流未收到结束事件"))
+                return@flow
             }
             // 工具调用在流结束时统一发出：分片聚合完成后才可执行
             if (!toolCalls.isEmpty) {

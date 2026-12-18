@@ -85,6 +85,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -118,6 +119,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -184,7 +186,6 @@ object ChatUiDefaults {
     fun Drawer(env: ChatUiEnv) {
         var searchOpen by remember { mutableStateOf(false) }
         var searchFocused by remember { mutableStateOf(false) }
-        var manageOpen by remember { mutableStateOf(false) }
         var groupExpanded by remember { mutableStateOf(true) }
         var showAllByFolder by remember { mutableStateOf(emptySet<Long?>()) }
         var now by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -241,43 +242,51 @@ object ChatUiDefaults {
             drawerContainerColor = Color.Transparent,
             drawerTonalElevation = 0.dp,
         ) {
+            // 顶部：头像 + 昵称，点击编辑资料
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = SemanticRole.Button, onClickLabel = "编辑个人资料", onClick = {
+                        closeSearch()
+                        env.editUserProfile()
+                    })
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
             ) {
-                Text("工作区", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                cn.luoluna.sweven.ai.ui.chat.UserAvatar(
+                    name = env.userName,
+                    avatarDataUrl = env.userAvatar,
+                    size = 40.dp,
+                )
+                Text(
+                    env.userName?.ifBlank { null } ?: "我",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp),
+            ) {
+                Text("聊天记录", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { if (searchOpen) closeSearch() else searchOpen = true }) {
                     Icon(
                         if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
                         contentDescription = if (searchOpen) "关闭搜索" else "搜索对话",
                     )
                 }
-                Box {
-                    IconButton(onClick = { manageOpen = true }) {
-                        Icon(Icons.Filled.Settings, contentDescription = "工作区管理")
-                    }
-                    DropdownMenu(expanded = manageOpen, onDismissRequest = { manageOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text("新建文件夹") },
-                            onClick = {
-                                manageOpen = false
-                                closeSearch()
-                                env.showNewFolder()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("设置") },
-                            onClick = {
-                                manageOpen = false
-                                closeSearch()
-                                env.scope.launch { env.drawerState.close() }
-                                env.onOpenSettings()
-                            },
-                        )
-                    }
+                // 新建文件夹：样式类似参考图（卡片 + 加号）
+                IconButton(onClick = {
+                    closeSearch()
+                    env.showNewFolder()
+                }) {
+                    Icon(
+                        painter = painterResource(cn.luoluna.sweven.ai.R.drawable.ic_folder_add_outline),
+                        contentDescription = "新建文件夹",
+                    )
                 }
-                IconButton(onClick = { newConversation(activeFolder.takeIf { groupExpanded }) }) {
-                    Icon(Icons.Filled.Add, contentDescription = "新会话")
+                IconButton(onClick = { newConversation(null) }) {
+                    Icon(Icons.Filled.Add, contentDescription = "新建对话")
                 }
             }
             if (searchOpen) {
@@ -398,29 +407,16 @@ object ChatUiDefaults {
                 }
             }
             HorizontalDivider()
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-                    .clickable(role = SemanticRole.Button, onClickLabel = "编辑个人资料", onClick = {
-                        closeSearch()
-                        env.editUserProfile()
-                    })
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 16.dp),
-            ) {
-                cn.luoluna.sweven.ai.ui.chat.UserAvatar(
-                    name = env.userName,
-                    avatarDataUrl = env.userAvatar,
-                    size = 28.dp,
-                )
-                Text(
-                    env.userName?.ifBlank { null } ?: "我",
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 10.dp),
-                )
-            }
+            NavigationDrawerItem(
+                icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                label = { Text("设置") },
+                selected = false,
+                onClick = {
+                    closeSearch()
+                    env.scope.launch { env.drawerState.close() }
+                    env.onOpenSettings()
+                },
+            )
         }
     }
 

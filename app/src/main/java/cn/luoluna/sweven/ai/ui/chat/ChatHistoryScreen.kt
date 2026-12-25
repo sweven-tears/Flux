@@ -55,6 +55,8 @@ fun ChatHistoryScreen(conversationId: Long, onBack: () -> Unit) {
     }.collectAsStateWithLifecycle(initialValue = emptyList())
     val userName by app.settings.userName.collectAsStateWithLifecycle()
     val userAvatar by app.settings.userAvatar.collectAsStateWithLifecycle()
+    val providers by remember { app.database.providerDao().observeAll() }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
 
     // 会话标题只作副标题展示，取一次即可（改名不影响本页阅读）
     var conversationTitle by remember(conversationId) { mutableStateOf<String?>(null) }
@@ -129,6 +131,7 @@ fun ChatHistoryScreen(conversationId: Long, onBack: () -> Unit) {
                             expanded = message.id == expandedId,
                             userName = userName,
                             userAvatar = userAvatar,
+                            provider = message.providerId?.let { id -> providers.firstOrNull { it.id == id } },
                             onToggle = {
                                 expandedId = if (expandedId == message.id) null else message.id
                             },
@@ -163,6 +166,7 @@ private fun HistoryRow(
     expanded: Boolean,
     userName: String?,
     userAvatar: String?,
+    provider: cn.luoluna.sweven.ai.data.db.ProviderEntity?,
     onToggle: () -> Unit,
 ) {
     val isUser = message.role == Role.USER
@@ -176,7 +180,9 @@ private fun HistoryRow(
         if (isUser) {
             UserAvatar(name = userName, avatarDataUrl = userAvatar, size = 28.dp)
         } else {
-            AssistantAvatar(size = 28.dp)
+            if (provider != null) {
+                ProviderAvatar(provider.alias, provider.logoMode, provider.logoValue, provider.baseUrl, size = 28.dp)
+            } else AssistantAvatar(size = 28.dp)
         }
         Column(
             Modifier

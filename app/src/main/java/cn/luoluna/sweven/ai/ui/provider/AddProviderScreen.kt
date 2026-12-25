@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import cn.luoluna.sweven.ai.ui.theme.GlassTopAppBar as TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import cn.luoluna.sweven.ai.App
 import cn.luoluna.sweven.ai.data.db.ApiKeyEntity
 import cn.luoluna.sweven.ai.data.db.ProviderEntity
@@ -72,6 +75,8 @@ fun AddProviderScreen(
     var baseUrl by rememberSaveable { mutableStateOf("") }
     var protocol by rememberSaveable { mutableStateOf(ProviderProtocol.OPENAI) }
     var remark by rememberSaveable { mutableStateOf("") }
+    var logoMode by rememberSaveable { mutableStateOf("initial") }
+    var logoValue by rememberSaveable { mutableStateOf<String?>(null) }
     var keyAlias by rememberSaveable { mutableStateOf("默认 Key") }
     var apiKey by rememberSaveable { mutableStateOf("") }
     var keyVisible by rememberSaveable { mutableStateOf(false) }
@@ -159,6 +164,34 @@ fun AddProviderScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            Text("厂商 Logo", style = MaterialTheme.typography.titleSmall)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("auto" to "自动", "url" to "图片/网站", "initial" to "字母", "local" to "本地").forEachIndexed { index, option ->
+                    SegmentedButton(
+                        selected = logoMode == option.first,
+                        onClick = { logoMode = option.first; if (option.first != "local") logoValue = null },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = 4),
+                    ) { Text(option.second) }
+                }
+            }
+            when (logoMode) {
+                "auto" -> Text("根据 Base URL 自动获取网站图标；获取失败时显示厂商首字。", style = MaterialTheme.typography.bodySmall)
+                "url" -> OutlinedTextField(
+                    value = logoValue.orEmpty(), onValueChange = { logoValue = it },
+                    label = { Text("图片或网站 URL") }, placeholder = { Text("https://example.com/logo.png") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                "local" -> {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    val scope = rememberCoroutineScope()
+                    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                        if (uri != null) scope.launch {
+                            logoValue = cn.luoluna.sweven.ai.ui.chat.ChatImages.uriToDataUrl(context, uri, maxDim = 256, quality = 85)
+                        }
+                    }
+                    OutlinedButton(onClick = { picker.launch("image/*") }) { Text(if (logoValue == null) "选择本地图片" else "已选择本地图片 · 更换") }
+                }
+            }
             ProviderProtocolSelector(
                 protocol = protocol,
                 baseUrl = baseUrl,
@@ -246,6 +279,8 @@ fun AddProviderScreen(
                                 ProviderEntity(
                                     alias = finalAlias,
                                     baseUrl = finalUrl,
+                                    logoMode = logoMode,
+                                    logoValue = logoValue,
                                     remark = remark.trim().ifBlank { null },
                                     isPreset = isPreset,
                                     presetId = if (isPreset) selectedPresetId else null,

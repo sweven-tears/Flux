@@ -252,25 +252,13 @@ private fun ProviderCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier.size(48.dp).background(
-                        brush = Brush.linearGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.10f),
-                            ),
-                        ),
-                        shape = RoundedCornerShape(16.dp),
-                    ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        p.alias.trim().firstOrNull()?.uppercase() ?: "F",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                cn.luoluna.sweven.ai.ui.chat.ProviderAvatar(
+                    name = p.alias,
+                    mode = p.logoMode,
+                    value = p.logoValue,
+                    baseUrl = p.baseUrl,
+                    size = 48.dp,
+                )
                 Text(
                     p.alias,
                     style = MaterialTheme.typography.titleMedium,

@@ -11,13 +11,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cn.luoluna.sweven.ai.net.FaviconLoader
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
@@ -39,6 +50,11 @@ private fun avatarColorFor(key: String): Color =
 /** 取名字首字（中英文通用：取第一个非空白字符，大写） */
 private fun initialOf(name: String): String =
     name.trim().firstOrNull()?.uppercase() ?: "?"
+
+enum class ProviderAvatarLoadState { IDLE, LOADING, SUCCESS, FAILED }
+
+fun providerAvatarLoadKey(mode: String, value: String?, baseUrl: String?): String =
+    "$mode\u0000${value.orEmpty().trim()}\u0000${baseUrl.orEmpty().trim()}"
 
 /** 首字合成圆形头像 */
 @Composable
@@ -63,6 +79,100 @@ fun InitialAvatar(
                 color = Color.White,
             )
         }
+    }
+}
+
+/**
+ * 厂商头像：自动直连官网获取图标、自定义图片或网站 URL、本地 data URL 或首字回落。
+ * 不使用 Google 等第三方 favicon 代理服务。
+ */
+@Composable
+fun ProviderAvatar(
+    name: String,
+    mode: String = "initial",
+    value: String? = null,
+    baseUrl: String? = null,
+    size: Dp = 36.dp,
+    modifier: Modifier = Modifier,
+    onLoadStateChange: ((String, ProviderAvatarLoadState, String?) -> Unit)? = null,
+    reloadToken: Int = 0,
+) {
+    val loadKey = providerAvatarLoadKey(mode, value?.trim(), baseUrl?.trim())
+    val remoteInput: String? = when (mode) {
+        "auto" -> baseUrl?.trim()?.takeIf { it.isNotBlank() }
+        "url" -> value?.trim()?.takeIf { it.isNotBlank() && !it.startsWith("data:", ignoreCase = true) }
+        else -> null
+    }
+    val dataUrl = when (mode) {
+        "local" -> value
+        "url" -> value?.trim()?.takeIf { it.startsWith("data:image/", ignoreCase = true) }
+        else -> null
+    }
+    val localDecodeState by rememberDataUrlDecode(dataUrl)
+    val localBitmap = (localDecodeState as? DataUrlDecodeState.Ready)?.bitmap as? ImageBitmap
+    var remoteBitmap by remember(loadKey) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(remoteInput, dataUrl, loadKey, reloadToken) {
+        if (dataUrl != null) {
+            remoteBitmap = null
+            return@LaunchedEffect
+        }
+        if (remoteInput == null) {
+            remoteBitmap = null
+            val state = if (mode == "initial") ProviderAvatarLoadState.IDLE else ProviderAvatarLoadState.FAILED
+            onLoadStateChange?.invoke(loadKey, state, if (state == ProviderAvatarLoadState.FAILED) "地址为空或格式不正确" else null)
+            return@LaunchedEffect
+        }
+        onLoadStateChange?.invoke(loadKey, ProviderAvatarLoadState.LOADING, null)
+        if (onLoadStateChange != null) delay(300) // 编辑弹窗输入防抖；切换/改值时旧协程在此被取消
+        val result = try {
+            when (mode) {
+                "auto" -> FaviconLoader.loadForSite(remoteInput, forceReload = reloadToken != 0)
+                else -> FaviconLoader.loadForImageUrl(remoteInput, forceReload = reloadToken != 0)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            FaviconLoader.FetchResult.NetworkError(e.message?.take(120) ?: "加载异常")
+        }
+        when (result) {
+            is FaviconLoader.FetchResult.Success -> {
+                remoteBitmap = result.bitmap
+                onLoadStateChange?.invoke(loadKey, ProviderAvatarLoadState.SUCCESS, null)
+            }
+            FaviconLoader.FetchResult.NotFound -> {
+                remoteBitmap = null
+                onLoadStateChange?.invoke(loadKey, ProviderAvatarLoadState.FAILED, "能访问该网站，但未找到可用图标")
+            }
+            is FaviconLoader.FetchResult.NetworkError -> {
+                remoteBitmap = null
+                onLoadStateChange?.invoke(loadKey, ProviderAvatarLoadState.FAILED, result.reason)
+            }
+        }
+    }
+    LaunchedEffect(dataUrl, loadKey, localDecodeState, reloadToken) {
+        if (dataUrl == null) {
+            if (mode == "initial") onLoadStateChange?.invoke(loadKey, ProviderAvatarLoadState.IDLE, null)
+            return@LaunchedEffect
+        }
+        val state = when (localDecodeState) {
+            is DataUrlDecodeState.Loading -> ProviderAvatarLoadState.LOADING
+            is DataUrlDecodeState.Ready -> ProviderAvatarLoadState.SUCCESS
+            is DataUrlDecodeState.Failed -> ProviderAvatarLoadState.FAILED
+            is DataUrlDecodeState.Idle -> ProviderAvatarLoadState.IDLE
+        }
+        val message = if (state == ProviderAvatarLoadState.FAILED) "本地图片解码失败" else null
+        onLoadStateChange?.invoke(loadKey, state, message)
+    }
+    val bitmap = localBitmap ?: remoteBitmap?.asImageBitmap()
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = "$name logo",
+            contentScale = ContentScale.Crop,
+            modifier = modifier.size(size).clip(CircleShape),
+        )
+    } else {
+        InitialAvatar(name = name, size = size, modifier = modifier)
     }
 }
 
@@ -99,7 +209,15 @@ fun UserAvatar(
 fun AssistantAvatar(
     size: Dp = 36.dp,
     modifier: Modifier = Modifier,
+    providerName: String? = null,
+    logoMode: String = "initial",
+    logoValue: String? = null,
+    baseUrl: String? = null,
 ) {
+    if (providerName != null) {
+        ProviderAvatar(providerName, logoMode, logoValue, baseUrl, size, modifier)
+        return
+    }
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primaryContainer,

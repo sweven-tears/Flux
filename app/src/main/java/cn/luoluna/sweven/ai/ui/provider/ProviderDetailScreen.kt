@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.AlertDialog
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import cn.luoluna.sweven.ai.ui.theme.GlassCard as Card
 import cn.luoluna.sweven.ai.ui.theme.GlassSurface
 import androidx.compose.material.icons.filled.MoreVert
@@ -80,8 +82,11 @@ import cn.luoluna.sweven.ai.App
 import cn.luoluna.sweven.ai.data.db.ApiKeyEntity
 import cn.luoluna.sweven.ai.data.db.ModelEntity
 import cn.luoluna.sweven.ai.data.db.ref
+import cn.luoluna.sweven.ai.net.FaviconSupport
 import cn.luoluna.sweven.ai.net.RemoteModel
 import cn.luoluna.sweven.ai.net.TestResult
+import cn.luoluna.sweven.ai.ui.chat.ProviderAvatarLoadState
+import cn.luoluna.sweven.ai.ui.chat.providerAvatarLoadKey
 import cn.luoluna.sweven.ai.ui.common.ConfirmDialog
 import cn.luoluna.sweven.ai.ui.common.ModelBadgesRow
 import cn.luoluna.sweven.ai.ui.common.ModalityTag
@@ -183,6 +188,40 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
     }
 
     var showProviderActions by remember { mutableStateOf(false) }
+    var showLogoEdit by remember { mutableStateOf(false) }
+    var logoModeDraft by remember(p.id, p.logoMode) { mutableStateOf(p.logoMode) }
+    var logoValueDraft by remember(p.id, p.logoValue) { mutableStateOf(p.logoValue.orEmpty()) }
+    var logoLoadKey by remember { mutableStateOf(providerAvatarLoadKey(p.logoMode, p.logoValue, p.baseUrl)) }
+    var logoLoadState by remember { mutableStateOf(ProviderAvatarLoadState.IDLE) }
+    var logoLoadError by remember { mutableStateOf<String?>(null) }
+    var logoReloadToken by remember { mutableStateOf(0) }
+    var logoPickerLoading by remember { mutableStateOf(false) }
+    var logoPickerError by remember { mutableStateOf<String?>(null) }
+    var logoPickerPreviousMode by remember { mutableStateOf(p.logoMode) }
+    var logoPickerPreviousValue by remember { mutableStateOf(p.logoValue.orEmpty()) }
+    var logoPickerPreviousLoadState by remember { mutableStateOf(ProviderAvatarLoadState.IDLE) }
+    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) {
+            logoPickerLoading = false
+            logoModeDraft = logoPickerPreviousMode
+            logoValueDraft = logoPickerPreviousValue
+            logoLoadKey = providerAvatarLoadKey(logoPickerPreviousMode, logoPickerPreviousValue, p.baseUrl)
+            logoLoadState = logoPickerPreviousLoadState
+            logoPickerError = null
+        } else scope.launch {
+            logoPickerLoading = true
+            logoPickerError = null
+            val dataUrl = cn.luoluna.sweven.ai.ui.chat.ChatImages.uriToDataUrl(context, uri, maxDim = 256, quality = 85)
+            if (dataUrl.isNullOrBlank()) {
+                logoPickerError = "本地图片读取失败，请重新选择"
+            } else {
+                logoValueDraft = dataUrl
+                logoLoadKey = providerAvatarLoadKey(logoModeDraft, dataUrl, p.baseUrl)
+                logoLoadState = ProviderAvatarLoadState.LOADING
+            }
+            logoPickerLoading = false
+        }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -215,6 +254,21 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
                                 text = { Text("修改厂商名称") },
                                 leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                                 onClick = { showProviderActions = false; showAliasEdit = true },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("修改厂商 Logo") },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
+                                onClick = {
+                                    showProviderActions = false
+                                    logoModeDraft = p.logoMode
+                                    logoValueDraft = p.logoValue.orEmpty()
+                                    logoLoadKey = providerAvatarLoadKey(p.logoMode, p.logoValue, p.baseUrl)
+                                    logoLoadState = ProviderAvatarLoadState.IDLE
+                                    logoLoadError = null
+                                    logoPickerError = null
+                                    logoPickerLoading = false
+                                    showLogoEdit = true
+                                },
                             )
                             DropdownMenuItem(
                                 text = { Text("删除厂商", color = MaterialTheme.colorScheme.error) },
@@ -774,6 +828,153 @@ fun ProviderDetailScreen(id: Long, onBack: () -> Unit, onOpenBalance: () -> Unit
                     fetchedModels = null
                 }
             },
+        )
+    }
+
+    if (showLogoEdit) {
+        val currentLogoLoadKey = providerAvatarLoadKey(logoModeDraft, logoValueDraft, p.baseUrl)
+        val logoConfigUnchanged = logoModeDraft == p.logoMode && logoValueDraft.trim() == p.logoValue.orEmpty().trim()
+        val logoUrlValid = FaviconSupport.looksLikeSiteOrImageInput(logoValueDraft)
+        val needsLogoInput = (logoModeDraft == "url" && !logoUrlValid) ||
+            (logoModeDraft == "local" && logoValueDraft.isBlank())
+        val logoVerified = logoModeDraft == "initial" ||
+            (logoPickerError == null && logoLoadState != ProviderAvatarLoadState.FAILED && !needsLogoInput &&
+                (logoConfigUnchanged || (logoLoadKey == currentLogoLoadKey && logoLoadState == ProviderAvatarLoadState.SUCCESS)))
+        AlertDialog(
+            onDismissRequest = { showLogoEdit = false },
+            title = { Text("厂商 Logo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("auto" to "自动获取", "url" to "图片或网站 URL", "initial" to "字母图标", "local" to "本地图片").forEach { (mode, label) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = logoModeDraft == mode,
+                            onClick = {
+                                if (mode == logoModeDraft) return@FilterChip
+                                val previousMode = logoModeDraft
+                                val previousValue = logoValueDraft
+                                if (mode == "local") {
+                                    logoPickerPreviousMode = previousMode
+                                    logoPickerPreviousValue = previousValue
+                                    logoPickerPreviousLoadState = logoLoadState
+                                }
+                                logoValueDraft = ""
+                                logoModeDraft = mode
+                                logoPickerError = null
+                                logoLoadError = null
+                                logoLoadKey = providerAvatarLoadKey(mode, null, p.baseUrl)
+                                logoLoadState = if (mode == "initial") ProviderAvatarLoadState.IDLE else ProviderAvatarLoadState.LOADING
+                                if (mode == "local") {
+                                    logoPickerLoading = true
+                                    logoPicker.launch("image/*")
+                                }
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                    if (logoModeDraft == "auto") {
+                        Text("直接访问官网获取图标（站点 /favicon.ico 与网页声明图标），不经过第三方服务。", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (logoModeDraft == "url") {
+                        OutlinedTextField(
+                            value = logoValueDraft,
+                            onValueChange = {
+                                logoValueDraft = it
+                                logoPickerError = null
+                                logoLoadError = null
+                                logoLoadKey = providerAvatarLoadKey("url", it, p.baseUrl)
+                                logoLoadState = ProviderAvatarLoadState.LOADING
+                            },
+                            label = { Text("图片或网站 URL") },
+                            placeholder = { Text("https://example.com/logo.png 或 https://example.com") },
+                            singleLine = true,
+                        )
+                    }
+                    if (logoModeDraft == "local") {
+                        TextButton(onClick = {
+                            logoPickerPreviousMode = logoModeDraft
+                            logoPickerPreviousValue = logoValueDraft
+                            logoPickerPreviousLoadState = logoLoadState
+                            logoPickerError = null
+                            logoPickerLoading = true
+                            logoPicker.launch("image/*")
+                        }) {
+                            Text(if (logoValueDraft.isBlank()) "选择本地图片" else "已选图片 · 更换")
+                        }
+                    }
+                    cn.luoluna.sweven.ai.ui.chat.ProviderAvatar(
+                        name = p.alias, mode = logoModeDraft, value = logoValueDraft.ifBlank { null },
+                        baseUrl = p.baseUrl, size = 48.dp,
+                        onLoadStateChange = { key, state, error ->
+                            if (key == providerAvatarLoadKey(logoModeDraft, logoValueDraft, p.baseUrl)) {
+                                logoLoadKey = key
+                                logoLoadState = state
+                                logoLoadError = error
+                            }
+                        },
+                        reloadToken = logoReloadToken,
+                    )
+                    if (logoPickerLoading) {
+                        androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text("正在读取本地图片…", style = MaterialTheme.typography.bodySmall)
+                    } else if (logoPickerError != null) {
+                        Text(logoPickerError.orEmpty(), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    } else when {
+                        logoModeDraft == "initial" -> Text("字母图标无需联网获取，可直接保存。", style = MaterialTheme.typography.bodySmall)
+                        needsLogoInput -> Text(
+                            if (logoModeDraft == "local") "请选择本地图片。" else "请输入有效的图片或网站 URL。",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        logoLoadKey != currentLogoLoadKey || logoLoadState == ProviderAvatarLoadState.LOADING ||
+                            logoLoadState == ProviderAvatarLoadState.IDLE -> {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Text("正在获取 Logo…", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        logoLoadState == ProviderAvatarLoadState.SUCCESS ->
+                            Text("Logo 已加载，可以保存。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        logoLoadState == ProviderAvatarLoadState.FAILED -> {
+                            val detail = logoLoadError?.takeIf { it.isNotBlank() }?.let { "（$it）" }.orEmpty()
+                            Text("Logo 加载失败$detail", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            if (logoModeDraft == "local" || logoUrlValid || logoModeDraft == "auto") TextButton(onClick = {
+                                if (logoModeDraft == "local") {
+                                    logoPickerLoading = true
+                                    logoPickerPreviousMode = logoModeDraft
+                                    logoPickerPreviousValue = logoValueDraft
+                                    logoPickerPreviousLoadState = logoLoadState
+                                    logoPicker.launch("image/*")
+                                } else {
+                                    logoLoadState = ProviderAvatarLoadState.LOADING
+                                    logoReloadToken++
+                                }
+                            }) { Text(if (logoModeDraft == "local") "重新选择" else "重新获取") }
+                        }
+                        else -> {
+                            Text("请先加载 Logo 预览，成功后才能保存。", style = MaterialTheme.typography.bodySmall)
+                            if (logoModeDraft == "local" || logoUrlValid || logoModeDraft == "auto") TextButton(onClick = {
+                                if (logoModeDraft == "local") {
+                                    logoPickerPreviousMode = logoModeDraft
+                                    logoPickerPreviousValue = logoValueDraft
+                                    logoPickerPreviousLoadState = logoLoadState
+                                    logoPicker.launch("image/*")
+                                } else {
+                                    logoLoadState = ProviderAvatarLoadState.LOADING
+                                    logoReloadToken++
+                                }
+                            }) { Text(if (logoModeDraft == "local") "选择本地图片" else "获取 Logo") }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        app.database.providerDao().update(p.copy(logoMode = logoModeDraft, logoValue = logoValueDraft.trim().ifBlank { null }))
+                        showLogoEdit = false
+                    }
+                }, enabled = logoVerified && !logoPickerLoading) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { showLogoEdit = false }) { Text("取消") } },
         )
     }
 }

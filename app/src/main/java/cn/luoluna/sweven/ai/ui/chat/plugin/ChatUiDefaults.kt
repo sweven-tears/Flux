@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import cn.luoluna.sweven.ai.ui.chat.PickerModel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -832,12 +833,17 @@ object ChatUiDefaults {
                     message.modelName?.let { name -> env.modelsByKey[pid to name] }
                 }
                 if (recorded != null) {
-                    cn.luoluna.sweven.ai.ui.chat.InitialAvatar(
-                        name = recorded.displayName,
+                    cn.luoluna.sweven.ai.ui.chat.ProviderAvatar(
+                        name = recorded.provider.alias,
+                        mode = recorded.provider.logoMode,
+                        value = recorded.provider.logoValue,
+                        baseUrl = recorded.provider.baseUrl,
                         size = 24.dp,
                     )
                 } else {
-                    cn.luoluna.sweven.ai.ui.chat.AssistantAvatar(size = 24.dp)
+                    if (!message.modelName.isNullOrBlank()) {
+                        cn.luoluna.sweven.ai.ui.chat.InitialAvatar(name = message.modelName, size = 24.dp)
+                    } else cn.luoluna.sweven.ai.ui.chat.AssistantAvatar(size = 24.dp)
                 }
                 Text(
                     when {
@@ -866,12 +872,16 @@ object ChatUiDefaults {
 
     /** 流式消息头：机器人头像 + 状态文案 */
     @Composable
-    fun StreamingMessageHeader(generatingImage: Boolean) {
+    fun StreamingMessageHeader(generatingImage: Boolean, picker: PickerModel? = null) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(bottom = 4.dp),
         ) {
-            cn.luoluna.sweven.ai.ui.chat.AssistantAvatar(size = 24.dp)
+            if (picker != null) {
+                cn.luoluna.sweven.ai.ui.chat.ProviderAvatar(
+                    picker.provider.alias, picker.provider.logoMode, picker.provider.logoValue, picker.provider.baseUrl, size = 24.dp,
+                )
+            } else cn.luoluna.sweven.ai.ui.chat.AssistantAvatar(size = 24.dp)
             Text(
                 if (generatingImage) "生成中" else "回复中",
                 style = MaterialTheme.typography.labelMedium,
@@ -1109,6 +1119,7 @@ object ChatUiDefaults {
                     content = content,
                     style = slot.style,
                     generatingImage = generatingImage,
+                    picker = env.currentPicker,
                 )
             }
         }
@@ -1120,10 +1131,11 @@ object ChatUiDefaults {
         content: String,
         style: BubbleStyle,
         generatingImage: Boolean = false,
+        picker: PickerModel? = null,
     ) {
         val bodyStyle = bodyTextStyle(style)
         Column(Modifier.fillMaxWidth()) {
-            StreamingMessageHeader(generatingImage)
+            StreamingMessageHeader(generatingImage, picker)
             ChatBubble(style = style) {
                 if (generatingImage) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1278,9 +1290,18 @@ object ChatUiDefaults {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        // 模型切换按钮（模型头像占位，后续按模型 id 匹配真实 logo）
+                        // 单模型目标显示厂商 logo；聚合路由没有固定厂商时使用助手头像。
                         IconButton(onClick = env.openModelPicker) {
-                            cn.luoluna.sweven.ai.ui.chat.AssistantAvatar(size = 26.dp)
+                            val picker = env.currentPicker
+                            if (picker != null) {
+                                cn.luoluna.sweven.ai.ui.chat.ProviderAvatar(
+                                    name = picker.provider.alias,
+                                    mode = picker.provider.logoMode,
+                                    value = picker.provider.logoValue,
+                                    baseUrl = picker.provider.baseUrl,
+                                    size = 26.dp,
+                                )
+                            } else cn.luoluna.sweven.ai.ui.chat.AssistantAvatar(size = 26.dp)
                         }
                         // TODO 搜索功能未开发，先隐藏（原跳转抽屉搜索框，等独立搜索功能做好再放出）
                         // IconButton(onClick = { env.scope.launch { env.drawerState.open() } }) {

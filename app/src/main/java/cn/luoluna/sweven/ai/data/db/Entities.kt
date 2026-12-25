@@ -13,6 +13,10 @@ data class ProviderEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val alias: String,
     val baseUrl: String,
+    /** 厂商头像模式：auto / url / initial / local */
+    val logoMode: String = "initial",
+    /** logo URL 或压缩后的 data URL；auto / initial 模式为空 */
+    val logoValue: String? = null,
     val isPreset: Boolean = false,
     val presetId: String? = null,
     val activeKeyId: Long? = null,

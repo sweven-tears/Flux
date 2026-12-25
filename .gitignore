@@ -3,13 +3,12 @@
 Thumbs.db
 Desktop.ini
 
-# ZCode 会话数据
+# 工具会话与工作区临时文件
 .zcode/
-
-# Hermes agent 工作区（会话计划 + 代码骨架扫描），仅本地留存
 .hermes/
+.work/
 
-# 代码库索引 wiki：独立仓库（gitea 上单独的 wiki.git），不随主库走
+# 代码库 wiki（独立仓库 gitea wiki.git，不随主库走）
 /wiki/
 
 # 日志
@@ -54,7 +53,7 @@ local.properties
 # 构建出的 APK 产物
 *.apk
 
-# 本地调试脚本与设计文档（仅本地留存，备份见 phoneRouter-backup/）
+# 本地调试脚本与设备文档（仅本地保留）
 /mock_server.py
 /proxy_server.py
 /relay_server.py

@@ -94,7 +94,6 @@ fun LanScreen(
     val lanHostnameLabel by vm.lanHostnameLabel.collectAsStateWithLifecycle()
     val mdnsHost by vm.mdnsHost.collectAsStateWithLifecycle()
     val pending by vm.pendingDevices.collectAsStateWithLifecycle()
-    val approvedPairingToken by vm.approvedPairingToken.collectAsStateWithLifecycle()
     val authorized by vm.authorizedDevices.collectAsStateWithLifecycle()
     val blocked by vm.blockedDevices.collectAsStateWithLifecycle()
     val pendingAbnormals by vm.pendingAbnormals.collectAsStateWithLifecycle()
@@ -104,36 +103,6 @@ fun LanScreen(
     var hostnameDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<AuthDeviceEntity?>(null) }
 
-    approvedPairingToken?.let { (deviceId, token) ->
-        AlertDialog(
-            onDismissRequest = { vm.dismissApprovedPairingToken() },
-            title = { Text("设备批准成功") },
-            text = {
-                Column {
-                    Text("请立即复制并配置到客户端。完整令牌只显示这一次；关闭后若丢失，请撤销设备授权并重新配对。")
-                    Text(
-                        "设备：$deviceId",
-                        modifier = Modifier.padding(top = 10.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                    OutlinedTextField(
-                        value = token,
-                        onValueChange = {},
-                        readOnly = true,
-                        singleLine = true,
-                        textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    )
-                }
-            },
-            confirmButton = {
-                Row {
-                    TextButton(onClick = { copyText(context, token) }) { Text("复制令牌") }
-                    TextButton(onClick = { vm.dismissApprovedPairingToken() }) { Text("完成") }
-                }
-            },
-        )
-    }
 
     /** 配置的 mDNS 主机名：自定义前缀 → <前缀>.flux.local，默认 flux.local */
     val mdnsName = lanHostnameLabel?.let { "$it.${AppSettings.DEFAULT_LAN_HOST}.local" }
@@ -274,7 +243,7 @@ fun LanScreen(
                         LanConfigItem(label = "服务端口", value = "$lanPort", onEdit = { portDialog = true })
                         LanConfigItem(label = "mDNS 主机名", value = mdnsName, onEdit = { hostnameDialog = true })
                         Text(
-                            "客户端需发送固定的 X-Device-Id 和批准后获得的设备令牌。详见「设置 → 关于」。",
+                            "客户端需发送固定的 X-Device-Id；在手机上批准后即可访问。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

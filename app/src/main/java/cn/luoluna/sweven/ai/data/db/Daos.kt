@@ -470,16 +470,10 @@ interface AuthDeviceDao {
     @Query("UPDATE auth_devices SET requestCount = requestCount + 1, lastSeenAt = :now, lastIp = :ip WHERE deviceId = :deviceId AND status = :status")
     suspend fun bumpIfStatus(deviceId: String, status: String, ip: String, now: Long): Int
 
-    @Query("UPDATE auth_devices SET requestCount = requestCount + 1, lastSeenAt = :now, lastIp = :ip WHERE deviceId = :deviceId AND status = 'authorized' AND tokenHash = :tokenHash")
-    suspend fun bumpAuthorizedWithToken(deviceId: String, tokenHash: String, ip: String, now: Long): Int
-
     /** Only the current pending row can be approved; returns 0 if it changed concurrently. */
-    @Query("UPDATE auth_devices SET status = 'authorized', tokenHash = :tokenHash, authorizedAt = :now WHERE deviceId = :deviceId AND status = 'pending'")
-    suspend fun approvePending(deviceId: String, tokenHash: String, now: Long): Int
+    @Query("UPDATE auth_devices SET status = 'authorized', tokenHash = '', authorizedAt = :now WHERE deviceId = :deviceId AND status = 'pending'")
+    suspend fun approvePending(deviceId: String, now: Long): Int
 
-    /** Legacy authorized rows (empty token hash) must explicitly pair again. */
-    @Query("UPDATE auth_devices SET status = 'pending', tokenHash = '', authorizedAt = NULL WHERE deviceId = :deviceId AND status = 'authorized' AND tokenHash = ''")
-    suspend fun requireLegacyRepair(deviceId: String): Int
 
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun upsertAll(list: List<AuthDeviceEntity>)

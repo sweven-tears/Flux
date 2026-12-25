@@ -287,18 +287,10 @@ class LanServer(
             respondOpenAiError(HttpStatusCode.BadRequest, "请提供稳定的 X-Device-Id 设备标识")
             return null
         }
-        val token = DeviceAuthSecurity.tokenFromHeaders(
-            request.headers[DeviceAuthManager.HEADER_DEVICE_TOKEN],
-            request.headers["Authorization"],
-        )
-        return when (val decision = auth.check(deviceId, token, ip)) {
+        return when (val decision = auth.check(deviceId, ip)) {
             is AuthDecision.Allowed -> decision.device
             AuthDecision.Blocked -> {
                 respondOpenAiError(HttpStatusCode.Forbidden, "该设备已被禁止使用聚合模型")
-                null
-            }
-            AuthDecision.InvalidToken -> {
-                respondOpenAiError(HttpStatusCode.Unauthorized, "设备令牌无效，请在 Flux App 中重新配对")
                 null
             }
             AuthDecision.RateLimited -> {

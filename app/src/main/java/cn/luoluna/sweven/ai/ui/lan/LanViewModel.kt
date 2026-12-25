@@ -57,10 +57,6 @@ class LanViewModel(app: Application) : AndroidViewModel(app) {
         authDao.observeByStatus(AuthDeviceEntity.STATUS_BLOCKED)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _approvedPairingToken = MutableStateFlow<Pair<String, String>?>(null)
-    val approvedPairingToken: StateFlow<Pair<String, String>?> = _approvedPairingToken.asStateFlow()
-
-    fun dismissApprovedPairingToken() { _approvedPairingToken.value = null }
 
     /** 待决策的模型异常记录数（「模型异常记录」入口卡片摘要） */
     val pendingAbnormals: StateFlow<Int> =
@@ -95,8 +91,7 @@ class LanViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun approve(deviceId: String) = viewModelScope.launch {
-        val token = ctx.deviceAuth.approve(deviceId) ?: return@launch
-        _approvedPairingToken.value = deviceId to token
+        ctx.deviceAuth.approve(deviceId)
     }
 
     fun deny(deviceId: String) = viewModelScope.launch {

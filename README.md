@@ -56,7 +56,7 @@ Flux 的做法是：**厂商只在手机上配一次，出口只有一个**。
 | 工具调用 | 6 个内置工具 + 自定义 HTTP/JS 工具，带人工审批与出站地址策略 |
 | 图像与视频 | 支持图片生成与 6 类视频接口形态（Sora / Agnes / Kling / MiniMax / Runway / Veo） |
 | 可观测性 | 请求日志、模型异常记录、全局网络日志、单请求错误详情与一键复制 |
-| 设备鉴权 | 网关访问需在 App 内逐台批准，一次性令牌，数据库只存 SHA-256 摘要 |
+| 设备鉴权 | 局域网设备首次访问后在手机上逐台批准；无需配置设备令牌 |
 | 配置备份 | 全量 JSON 快照导入导出，默认不含 API Key，导入自动降权 |
 
 ## 快速开始
@@ -129,10 +129,10 @@ keyPassword=******
 网关不是开放代理，每个访问方都要在 App 内被批准一次：
 
 1. 每个请求都必须携带**稳定的** `X-Device-Id`（缺失会直接 `400`）；建议用设备名或随机 UUID 并在客户端持久化。
-2. 首次出现时服务端登记为 `PENDING`，手机收到通知；App 内批准后弹出一次性 256-bit 令牌。
-3. 之后的请求带上 `X-Device-Token: <令牌>` 或标准的 `Authorization: Bearer <令牌>`。
+2. 首次出现时服务端登记为 `PENDING`，手机收到通知；在 App 内批准后，该设备即可访问，无需复制或配置令牌。
+3. 请求需携带稳定的 `X-Device-Id`；授权状态由手机上的设备审批管理。
 
-令牌可随时撤销；数据库中只保存令牌的 SHA-256 摘要。同一来源 IP 每分钟鉴权失败达到 10 次返回 `429`，
+设备可随时撤销或拉黑。同一来源 IP 每分钟鉴权失败达到 10 次返回 `429`，
 被禁止的设备返回 `403`。
 
 ### 调用示例
@@ -140,7 +140,7 @@ keyPassword=******
 ```bash
 curl http://192.168.1.20:8787/v1/chat/completions \
   -H 'Content-Type: application/json' \
-  -H 'Authorization: Bearer <你的设备令牌>' \
+  -H 'X-Device-Id: my-laptop' \
   -d '{
         "model": "flux-auto",
         "messages": [{"role": "user", "content": "用一句话解释什么是向量数据库"}],
@@ -149,7 +149,7 @@ curl http://192.168.1.20:8787/v1/chat/completions \
 ```
 
 任何支持「自定义 OpenAI Base URL」的客户端都可以直接接入：Base URL 填 `http://<手机IP>:8787/v1`，
-API Key 填设备令牌，模型名按 `/v1/models` 返回的 ID 填。
+如客户端要求填写 API Key，可填任意非空占位值（网关不校验此字段）；稳定设备标识由 `X-Device-Id` 提供。模型名按 `/v1/models` 返回的 ID 填。
 
 ## 智能路由
 
@@ -263,10 +263,9 @@ app/src/main/java/cn/luoluna/sweven/ai/
 ## 数据与隐私
 
 - **API Key 加密**：使用 Android Keystore 的 AES-256-GCM 加密后落库，加密失败即失败关闭，不回退明文。
-- **网关令牌**：只保存 SHA-256 摘要，明文令牌仅在批准时展示一次。
 - **本地存储**：Room 数据库（v23，无 destructive fallback，缺迁移会显式失败而不是静默清库），
   会话与附件留在应用私有目录。
-- **网络日志**：可全局关闭；日志中的敏感字段（令牌、Key、Authorization 头）在写入前脱敏。
+- **网络日志**：可全局关闭；日志中的敏感字段（Key、Authorization 头）在写入前脱敏。
 - **备份**：导出默认不含 API Key，勾选包含时会二次确认；导入默认降权，避免不信任来源的配置直接生效。
 - **明文 HTTP**：为兼容自建/局域网端点，应用允许 cleartext 流量（`usesCleartextTraffic=true`），
   公网厂商请使用 `https://`。
@@ -282,7 +281,7 @@ app/src/main/java/cn/luoluna/sweven/ai/
 ```
 
 - JVM 单元测试覆盖：消息与流式工具调用组装、QuickJS 沙箱、搜索解析与回退链、加密与脱敏、
-  设备令牌竞态、出站策略、审批队列、聊天皮肤与样式编解码、执行轨迹派生等。
+  设备审批竞态、出站策略、审批队列、聊天皮肤与样式编解码、执行轨迹派生等。
 - 仪器测试 5 例，覆盖真实 Room 迁移（v22→v23）、加密落库、导入事务回滚等只能在设备上验证的部分。
 - 当前没有 CI；Compose 界面仍需 `assembleDebug` 后真机手测。无 ktlint/detekt，风格跟随现有文件。
 - 代码约定：注释与 UI 文案为中文，决策理由写在源码 KDoc 里（改代码前先读注释）。
